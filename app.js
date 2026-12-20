@@ -17,6 +17,10 @@ const runeSetsById = new Map(gameData.runeSets.map((set) => [set.id, set]));
 const runesById = new Map(gameData.runes.map((rune) => [rune.id, rune]));
 const runeStatsById = new Map(gameData.runeStats.map((stats) => [stats.id, stats]));
 const emblemsById = new Map(gameData.emblems.map((emblem) => [emblem.id, emblem]));
+const treasuresById = new Map(treasureData.items.map((treasure) => [treasure.id, treasure]));
+const skinsById = new Map(skinData.items.map((skin) => [skin.id, skin]));
+const sigilsById = new Map(sigilStatueData.nodes.map((node) => [node.id, node]));
+const sortedTreasures = [...treasureData.items].sort((a, b) => a.name.localeCompare(b.name));
 const emblemGroups = [...new Map(gameData.emblems.map((emblem) => [
   emblem.group, { id: emblem.group, name: emblem.name }
 ])).values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -25,6 +29,7 @@ function createBuild(characterId) {
   const progression = progressionData.characters[characterId];
   return {
     characterId,
+    skinId: null,
     characterLevel: 1,
     characterLevelIndex: Math.min(5, progression.stars.length - 1),
     weaponUpgrade: progression.weapon ? 42 : 0,
@@ -33,8 +38,11 @@ function createBuild(characterId) {
     curios: Object.fromEntries(equipmentData.curioSlots.map((slot) => [slot.id, null])),
     runes: Array(6).fill(null),
     emblems: Array(5).fill(null),
+    sigils: {},
     simulation: { coefficient: 100, hitsPerSecond: 1, targetsPerHit: 1, extraAttack: 0,
-      mainUptime: 0, weaponUptime: 0, healUptime: 0, dodgeUptime: 0, emblemKillStacks: 0, exCastInterval: 0 }
+      mainUptime: 0, weaponUptime: 0, healUptime: 0, dodgeUptime: 0, emblemKillStacks: 0, exCastInterval: 0,
+      attackType: 'normal', projectileElement: 'hero', specialElement: 'none', projectileCritBonus: 0,
+      guaranteedHit: false }
   };
 }
 
@@ -42,12 +50,31 @@ const team = [100034, null, null, null, null];
 const builds = new Map([[team[0], createBuild(team[0])]]);
 let activeSlot = 0;
 let state = builds.get(team[0]);
+let treasures = Array(12).fill(null);
+let ownedSkins = {};
+let statue = { level: 1, entries: Array(5).fill(null) };
+let selectedSigilId = null;
+let skinCollectionHero = team[0];
 const scenario = {
   mode: 'single',
   duration: 60,
   defence: 100,
   health: 100000,
   critResistance: 100,
+  critRateResistance: 0,
+  critDamageReduction: 0,
+  critDamageResistance: 0,
+  targetKind: 'generic',
+  elementResistance: 0,
+  classResistance: 0,
+  specialResistance: 0,
+  damageReduction: 0,
+  levelDamageReduction: 0,
+  finalDamageReduction: 0,
+  damageDivisor: 1,
+  evasion: 0,
+  evasionChance: 0,
+  extraEvasion: 0,
   targets: 5,
   pvpTargets: 1,
   pvpMultiplier: 1,
@@ -65,6 +92,12 @@ const combatCatalog = {
   runeSets: runeSetsById,
   emblems: emblemsById,
   emblemSkills: emblemData,
+  treasures: treasuresById,
+  skins: skinsById,
+  sigils: sigilsById,
+  statueLevels: sigilStatueData.statueLevels,
+  statueAttributes: sigilStatueData.statueAttributes,
+  treasureAttributeGroups: treasureData.attributeGroups,
   attributes: gameData.attributes,
   links: teamLinks,
   progression: progressionData
@@ -322,6 +355,12 @@ function renderCharacter() {
   document.getElementById('heroDetails').textContent = hero
     ? `${hero.element} · ${hero.role} · Base table values: ${hero.baseStats.map(([id, value]) => formatAttribute(id, value)).join(', ')}`
     : 'Select a character to edit this slot.';
+  const skinSelect = document.getElementById('skinSelect');
+  skinSelect.innerHTML = '';
+  if (hero) {
+    const skins = skinData.items.filter((skin) => skin.hero === hero.id);
+    addOptions(skinSelect, [['', 'None'], ...skins.map((skin) => [skin.id, skin.name])], state.skinId || '');
+  }
 }
 
 function finishSimulationEdit() {
@@ -394,6 +433,11 @@ const loadoutCatalog = {
   runes: runesById,
   runeStats: runeStatsById,
   emblems: emblemsById,
+  treasures: treasuresById,
+  skins: skinsById,
+  sigils: sigilsById,
+  statueLevels: sigilStatueData.statueLevels,
+  statueAttributes: sigilStatueData.statueAttributes,
   runeMaxLevel: gameData.runeMaxLevel,
   maxGearLevel: equipmentData.maxLevel,
   maxRefine: equipmentData.maxRefine
@@ -457,7 +501,7 @@ function initLoadouts() {
     }
     try {
       const entries = readLoadouts();
-      const loadout = createTeamLoadout(team, builds, activeSlot);
+      const loadout = createTeamLoadout(team, builds, activeSlot, treasures, ownedSkins, statue);
       if (!isValidTeamLoadout(loadout, loadoutCatalog)) throw new Error('The current team contains invalid build data.');
       const index = entries.findIndex((entry) => entry.name === name);
       if (index < 0) entries.push({ name, loadout });
@@ -475,8 +519,9 @@ function initLoadouts() {
       const entry = readLoadouts().find((item) => item.name === select.value);
       if (!entry) throw new Error('That loadout is no longer available.');
       if (!isValidTeamLoadout(entry.loadout, loadoutCatalog)) throw new Error('This loadout is invalid or incompatible with this version.');
-      if (!window.confirm(`Load "${entry.name}" and replace the current team and its character builds?`)) return;
+      if (!window.confirm(`Load "${entry.name}" and replace the current team, treasures, Statue, skin collection and character builds?`)) return;
       finishSimulationEdit();
+      ownedSkins = { ...entry.loadout.ownedSkins };
       entry.loadout.slots.forEach((build, index) => {
         team[index] = build ? build.characterId : null;
         if (build) {
@@ -485,6 +530,13 @@ function initLoadouts() {
         }
       });
       activeSlot = entry.loadout.activeSlot;
+      treasures = entry.loadout.treasures ? entry.loadout.treasures.map((item) => item && { ...item }) : Array(12).fill(null);
+      statue = entry.loadout.statue
+        ? { level: entry.loadout.statue.level, entries: entry.loadout.statue.entries.map((item) => item && { ...item }) }
+        : { level: 1, entries: Array(5).fill(null) };
+      builds.forEach((build) => {
+        if (build.skinId && !Object.hasOwn(ownedSkins, build.skinId)) build.skinId = null;
+      });
       state = builds.get(team[activeSlot]) || null;
       render();
       setLoadoutStatus(`Loaded "${entry.name}".`);
@@ -521,6 +573,11 @@ function renderDamageSimulation() {
     document.getElementById('simulationExtraAttack').value = state.simulation.extraAttack;
     document.getElementById('simulationEmblemStacks').value = state.simulation.emblemKillStacks ?? 0;
     document.getElementById('simulationExCastInterval').value = state.simulation.exCastInterval ?? 0;
+    document.getElementById('simulationAttackType').value = state.simulation.attackType ?? 'normal';
+    document.getElementById('simulationProjectileElement').value = state.simulation.projectileElement ?? 'hero';
+    document.getElementById('simulationSpecialElement').value = state.simulation.specialElement ?? 'none';
+    document.getElementById('simulationProjectileCrit').value = state.simulation.projectileCritBonus ?? 0;
+    document.getElementById('simulationGuaranteedHit').checked = state.simulation.guaranteedHit ?? false;
     ['main', 'weapon', 'heal', 'dodge'].forEach((key) => {
       document.getElementById(`simulation${key[0].toUpperCase()}${key.slice(1)}Uptime`).value =
         state.simulation[`${key}Uptime`] ?? 0;
@@ -539,7 +596,7 @@ function renderDamageSimulation() {
   const estimate = estimateTeamDamage(members, combatCatalog, {
     ...scenario,
     targets: scenario.mode === 'pvp' ? scenario.pvpTargets : scenario.targets
-  });
+  }, treasures, ownedSkins, statue);
   const format = (number) => number.toLocaleString(undefined, { maximumFractionDigits: 2 });
   const rows = [
     ['Team estimated DPS', format(estimate.dps)],
@@ -547,7 +604,7 @@ function renderDamageSimulation() {
     ['Time to defeat all targets (idealized)', estimate.timeToDefeat === null ? 'Not achievable' : `${format(estimate.timeToDefeat)}s`],
     ...estimate.results.map((result) => [
       result.hero.name,
-      `${format(result.dps)} DPS · ATK ${format(result.attack)} · ${format(result.critChance * 100)}% crit · ${format(result.targets)} targets/hit`
+      `${format(result.dps)} DPS · ATK ${format(result.attack)} · ${format(result.critChance * 100)}% crit · ${format(result.hitChance * 100)}% hit · ${format(result.targets)} targets/hit`
     ])
   ];
   const list = document.createElement('div');
@@ -576,11 +633,42 @@ function bindDamageSimulation() {
     scenario.emblemMode = emblemMode.value;
     render();
   });
+  const targetKind = document.getElementById('simulationTargetKind');
+  targetKind.addEventListener('change', () => {
+    scenario.targetKind = targetKind.value;
+    render();
+  });
+  [['simulationAttackType', 'attackType'], ['simulationProjectileElement', 'projectileElement'],
+    ['simulationSpecialElement', 'specialElement']].forEach(([id, key]) => {
+    const select = document.getElementById(id);
+    select.addEventListener('change', () => {
+      state.simulation[key] = select.value;
+      render();
+    });
+  });
+  const guaranteedHit = document.getElementById('simulationGuaranteedHit');
+  guaranteedHit.addEventListener('change', () => {
+    state.simulation.guaranteedHit = guaranteedHit.checked;
+    render();
+  });
   const fields = [
     ['simulationDuration', 'duration', false],
     ['simulationDefence', 'defence', false],
     ['simulationHealth', 'health', false],
     ['simulationCritResistance', 'critResistance', false],
+    ['simulationCritRateResistance', 'critRateResistance', false],
+    ['simulationCritDamageReduction', 'critDamageReduction', false],
+    ['simulationCritDamageResistance', 'critDamageResistance', false],
+    ['simulationElementResistance', 'elementResistance', false],
+    ['simulationClassResistance', 'classResistance', false],
+    ['simulationSpecialResistance', 'specialResistance', false],
+    ['simulationDamageReduction', 'damageReduction', false],
+    ['simulationLevelDamageReduction', 'levelDamageReduction', false],
+    ['simulationFinalDamageReduction', 'finalDamageReduction', false],
+    ['simulationDamageDivisor', 'damageDivisor', false],
+    ['simulationEvasion', 'evasion', false],
+    ['simulationEvasionChance', 'evasionChance', false],
+    ['simulationExtraEvasion', 'extraEvasion', false],
     ['simulationTargets', 'targets', false],
     ['simulationPvpTargets', 'pvpTargets', false],
     ['simulationPvpMultiplier', 'pvpMultiplier', false],
@@ -590,6 +678,7 @@ function bindDamageSimulation() {
     ['simulationHits', 'hitsPerSecond', true],
     ['simulationTargetsPerHit', 'targetsPerHit', true],
     ['simulationExtraAttack', 'extraAttack', true],
+    ['simulationProjectileCrit', 'projectileCritBonus', true],
     ['simulationMainUptime', 'mainUptime', true],
     ['simulationWeaponUptime', 'weaponUptime', true],
     ['simulationHealUptime', 'healUptime', true],
@@ -731,6 +820,317 @@ function renderAttributeSummary(id, attributes) {
   attributes.forEach((value, stat) => progressionEntry(list, formatAttribute(stat, Number(value.toFixed(8))), ''));
 }
 
+function renderSkinCollection() {
+  const filter = document.getElementById('skinCollectionHero');
+  filter.innerHTML = '';
+  addOptions(filter, gameData.characters.map((hero) => [hero.id, hero.name]), skinCollectionHero);
+  const grid = document.getElementById('skinCollectionGrid');
+  const openDetails = new Set([...grid.querySelectorAll('details[open]')].map((details) => details.dataset.skinId));
+  grid.innerHTML = '';
+  const skins = skinData.items.filter((skin) => skin.hero === skinCollectionHero);
+  if (!skins.length) grid.textContent = 'No skins in the extracted tables for this character.';
+  skins.forEach((skin) => {
+    const star = ownedSkins[skin.id];
+    const card = document.createElement('div');
+    card.className = 'slot-card';
+    const label = document.createElement('label');
+    label.className = 'skin-ownership';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = star !== undefined;
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) ownedSkins[skin.id] = 1;
+      else {
+        delete ownedSkins[skin.id];
+        builds.forEach((build) => {
+          if (build.skinId === skin.id) build.skinId = null;
+        });
+      }
+      render();
+    });
+    const name = document.createElement('span');
+    name.textContent = `${skin.name} · ${skinData.qualities[skin.quality]}`;
+    label.append(checkbox, name);
+    card.appendChild(label);
+    if (star !== undefined && skin.maxStar > 1) {
+      const starLabel = document.createElement('label');
+      starLabel.textContent = 'Unlocked star level';
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', `${skin.name} star level`);
+      addOptions(select, Array.from({ length: skin.maxStar }, (_, index) => [index + 1, `${index + 1}★`]), star);
+      select.addEventListener('change', () => {
+        ownedSkins[skin.id] = Number(select.value);
+        render();
+      });
+      starLabel.appendChild(select);
+      card.appendChild(starLabel);
+    }
+    const attributes = document.createElement('small');
+    attributes.textContent = `Shared on unlock: ${skin.attributes.map(([id, value]) => formatAttribute(id, value)).join(' · ') || 'None'}` +
+      (skin.starAttributes.length ? `; per star after 1★: ${skin.starAttributes.map(([id, value]) => formatAttribute(id, value)).join(' · ')}` : '');
+    card.appendChild(attributes);
+    if (skin.skills.length || skin.starSkills.length) {
+      const details = document.createElement('details');
+      details.dataset.skinId = skin.id;
+      details.open = openDetails.has(String(skin.id));
+      const summary = document.createElement('summary');
+      summary.textContent = 'Skin skill progression';
+      const list = document.createElement('ul');
+      list.className = 'progression-list';
+      const describeSkill = (skill) => [
+        skill.description,
+        skill.attributes.length ? `Configured ${['self', 'team', 'enemy'][skill.target[0] || 0]} attributes: ${skill.attributes.map(([id, value]) => formatAttribute(id, value)).join(' · ')}` : '',
+        skill.otherEffects ? 'Triggered or skill-changing effects are not simulated.' : ''
+      ].filter(Boolean).join('\n');
+      skin.skills.forEach((skill) => progressionEntry(list,
+        `${skin.offField ? 'Unlocked; hero deployed' : 'Equipped; hero deployed'}${star === undefined ? ' · locked' : ''}`,
+        describeSkill(skill)));
+      skin.starSkills.forEach((skill) => progressionEntry(list,
+        `${skill.star}★; hero deployed${star === undefined || star < skill.star ? ' · locked' : ''}`,
+        describeSkill(skill)));
+      details.append(summary, list);
+      card.appendChild(details);
+    }
+    grid.appendChild(card);
+  });
+  renderAttributeSummary('skinStatsSummary', skinCollectionAttributes(ownedSkins, combatCatalog));
+}
+
+function renderSigils() {
+  const tree = document.getElementById('sigilGrid');
+  const editor = document.getElementById('sigilEditor');
+  tree.innerHTML = '';
+  editor.innerHTML = '';
+  const nodes = sigilStatueData.nodes.filter((node) => node.hero === state.characterId);
+  if (!nodes.length) {
+    tree.style.height = '';
+    tree.textContent = 'No Sigil data for this character in version 2.0.5.';
+    renderAttributeSummary('sigilStatsSummary', new Map());
+    return;
+  }
+  if (!nodes.some((node) => node.id === selectedSigilId)) selectedSigilId = nodes[0].id;
+  const selectedLevels = state.sigils || {};
+  const nodeByOrder = new Map(nodes.map((node) => [node.order, node]));
+  const iconLabels = {
+    Item_Ky_Gongji: 'ATK', Item_Ky_Shengming: 'HP', Item_Ky_Fangyu: 'DEF',
+    Item_Ky_Gongji_Up: 'ATK%', Item_Ky_Shengming_Up: 'HP%',
+    Item_Ky_Gongfangxue: 'ALL', Item_Ky_Xiyoushuxing: 'STAT', Item_Ky_Beidong: 'SKILL'
+  };
+  const position = (node) => ({ x: node.col * 100 - 50, y: (node.row - 5) * 6 + 45 });
+  const height = Math.max(...nodes.map((node) => position(node).y)) + 55;
+  tree.style.height = `${height}px`;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 500 ${height}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('sigil-branches');
+  nodes.forEach((node) => node.prerequisites.forEach((order) => {
+    const parent = nodeByOrder.get(order);
+    const from = position(parent);
+    const to = position(node);
+    const middle = (from.y + to.y) / 2;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', `M ${from.x} ${from.y} V ${middle} H ${to.x} V ${to.y}`);
+    if (selectedLevels[parent.id] && selectedLevels[node.id]) path.classList.add('active');
+    svg.appendChild(path);
+  }));
+  tree.appendChild(svg);
+  nodes.forEach((node) => {
+    const level = selectedLevels[node.id] || 0;
+    const pos = position(node);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sigil-node';
+    if (level) button.classList.add('active');
+    if (node.levels.length === 1) button.classList.add('milestone');
+    button.style.left = `${pos.x / 5}%`;
+    button.style.top = `${pos.y}px`;
+    button.setAttribute('aria-label', `Sigil ${node.order}: ${iconLabels[node.icon]}, level ${level} of ${node.levels.length}`);
+    button.setAttribute('aria-pressed', String(node.id === selectedSigilId));
+    const icon = document.createElement('span');
+    icon.className = 'sigil-node-icon';
+    const iconText = document.createElement('span');
+    iconText.textContent = iconLabels[node.icon];
+    icon.appendChild(iconText);
+    const badge = document.createElement('span');
+    badge.className = 'sigil-node-level';
+    badge.textContent = `${level}/${node.levels.length}`;
+    button.append(icon, badge);
+    button.addEventListener('click', () => {
+      selectedSigilId = node.id;
+      renderSigils();
+      tree.querySelector('[aria-pressed="true"]').focus();
+    });
+    tree.appendChild(button);
+  });
+  const selected = sigilsById.get(selectedSigilId);
+  const level = selectedLevels[selected.id] || 0;
+  const label = document.createElement('label');
+  label.textContent = `Sigil ${selected.order} · ${iconLabels[selected.icon]}`;
+  const select = document.createElement('select');
+  select.className = 'catalog-select';
+  select.setAttribute('aria-label', `Sigil ${selected.order} level`);
+  const options = [['0', 'Inactive'], ...selected.levels.map((entry, index) => {
+    const description = entry.attributes.map(([id, value]) => formatAttribute(id, value)).join(' · ') ||
+      sigilStatueData.skills[entry.skill].name;
+    return [index + 1, `Level ${index + 1} · ${description}`];
+  })];
+  addOptions(select, options, level);
+  select.addEventListener('change', () => {
+    if (!state.sigils) state.sigils = {};
+    if (Number(select.value)) state.sigils[selected.id] = Number(select.value);
+    else delete state.sigils[selected.id];
+    render();
+    document.getElementById('sigilEditor').querySelector('select').focus();
+  });
+  label.appendChild(select);
+  editor.appendChild(label);
+  if (selected.prerequisites.length) {
+    const prerequisites = document.createElement('p');
+    prerequisites.textContent = `Requires Sigil${selected.prerequisites.length === 1 ? '' : 's'} ${selected.prerequisites.join(', ')} in game.`;
+    editor.appendChild(prerequisites);
+  }
+  const skillId = selected.levels.find((entry) => entry.skill)?.skill;
+  if (skillId) {
+    const skill = sigilStatueData.skills[skillId];
+    const detail = document.createElement('p');
+    detail.textContent = `${skill.name}: ${skill.description} Not simulated.`;
+    editor.appendChild(detail);
+  }
+  renderAttributeSummary('sigilStatsSummary', sigilAttributeTotals(state, combatCatalog));
+}
+
+function renderStatue() {
+  const levelSelect = document.getElementById('statueLevel');
+  levelSelect.innerHTML = '';
+  addOptions(levelSelect, sigilStatueData.statueLevels.map(({ level, slots }) =>
+    [level, `Level ${level} · ${slots} slots`]), statue.level);
+  const grid = document.getElementById('statueGrid');
+  grid.innerHTML = '';
+  const slots = sigilStatueData.statueLevels.find((entry) => entry.level === statue.level).slots;
+  for (let index = 0; index < slots; index++) {
+    const selection = statue.entries[index];
+    const card = document.createElement('div');
+    card.className = 'slot-card';
+    const label = document.createElement('label');
+    label.textContent = `Statue stat ${index + 1}`;
+    const statSelect = document.createElement('select');
+    statSelect.setAttribute('aria-label', `Statue stat ${index + 1} attribute`);
+    const quality = selection ? selection.quality : 1;
+    const options = sigilStatueData.statueAttributes.filter((item) => item.quality === quality)
+      .sort((a, b) => gameData.attributes[a.id].name.localeCompare(gameData.attributes[b.id].name));
+    addOptions(statSelect, [['', 'Empty'], ...options.map(({ id }) => [id, gameData.attributes[id].name])],
+      selection ? selection.id : '');
+    statSelect.addEventListener('change', () => {
+      statue.entries[index] = statSelect.value
+        ? { id: Number(statSelect.value), quality, value: 0 } : null;
+      render();
+    });
+    label.appendChild(statSelect);
+    card.appendChild(label);
+    if (selection) {
+      const qualitySelect = document.createElement('select');
+      qualitySelect.setAttribute('aria-label', `Statue stat ${index + 1} quality`);
+      addOptions(qualitySelect, Object.entries(sigilStatueData.qualities), selection.quality);
+      qualitySelect.addEventListener('change', () => {
+        selection.quality = Number(qualitySelect.value);
+        render();
+      });
+      card.appendChild(qualitySelect);
+      const option = sigilStatueData.statueAttributes.find((item) =>
+        item.id === selection.id && item.quality === selection.quality);
+      const valueLabel = document.createElement('label');
+      valueLabel.textContent = 'Observed value (%)';
+      const valueInput = document.createElement('input');
+      valueInput.type = 'number';
+      valueInput.min = '0';
+      valueInput.max = String(option.maximum / 100);
+      valueInput.step = '0.01';
+      valueInput.value = String(selection.value / 100);
+      valueInput.setAttribute('aria-label', `Statue stat ${index + 1} value`);
+      valueInput.addEventListener('change', () => {
+        if (valueInput.value === '' || !valueInput.validity.valid) {
+          valueInput.reportValidity();
+          valueInput.value = String(selection.value / 100);
+          return;
+        }
+        selection.value = Math.round(Number(valueInput.value) * 100);
+        render();
+      });
+      valueLabel.appendChild(valueInput);
+      card.appendChild(valueLabel);
+    }
+    grid.appendChild(card);
+  }
+  renderAttributeSummary('statueStatsSummary', statueAttributeTotals(statue, combatCatalog));
+}
+
+function renderTreasures() {
+  const grid = document.getElementById('treasureGrid');
+  grid.innerHTML = '';
+  treasures.forEach((selection, index) => {
+    const card = document.createElement('div');
+    card.className = 'slot-card';
+    const label = document.createElement('label');
+    label.textContent = `Treasure ${index + 1}`;
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `Treasure ${index + 1} name`);
+    addOptions(select, [['', 'Empty'], ...sortedTreasures.map((item) => [item.id, item.name])],
+      selection ? selection.id : '');
+    [...select.options].forEach((option) => {
+      if (option.value && treasures.some((item, slot) => slot !== index && item && item.id === Number(option.value))) {
+        option.disabled = true;
+        option.textContent += ' (equipped)';
+      }
+    });
+    select.addEventListener('change', () => {
+      const item = treasuresById.get(Number(select.value));
+      treasures[index] = item ? { id: item.id, quality: 1 } : null;
+      render();
+    });
+    card.append(label, select);
+    if (selection) {
+      const item = treasuresById.get(selection.id);
+      const quality = document.createElement('select');
+      quality.setAttribute('aria-label', `Treasure ${index + 1} quality`);
+      addOptions(quality, Object.entries(treasureData.qualities), selection.quality);
+      quality.addEventListener('change', () => {
+        selection.quality = Number(quality.value);
+        render();
+      });
+      card.appendChild(quality);
+      const skill = currentTreasureSkill(item, selection.quality);
+      const status = document.createElement('small');
+      let targets = '';
+      if (skill) {
+        const [type, ...ids] = skill.target;
+        targets = type === 1 ? 'Team'
+          : type === 3 ? ids.map((id) => gameData.characters.find((hero) => hero.id === id)?.name || `Character #${id}`).join(', ')
+            : ids.map((id) => treasureElementNames[id]).join(', ') + ' heroes';
+      }
+      status.textContent = skill
+        ? skill.attributes.length
+          ? `Skill targets: ${targets}. Current stat attributes: ${skill.attributes.map(([id, value]) => formatAttribute(id, value)).join(' · ')}. Other skill effects are not simulated.`
+          : `Skill targets: ${targets}. No supported direct stat attributes; other effects are not simulated.`
+        : 'No skill unlocked at this quality.';
+      card.appendChild(status);
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Skill progression';
+      details.appendChild(summary);
+      const skills = document.createElement('ul');
+      skills.className = 'progression-list';
+      item.skills.forEach((entry) => progressionEntry(skills,
+        `${treasureData.qualities[entry.quality]}${entry.quality > selection.quality ? ' · locked' : ''}`,
+        entry.description));
+      details.appendChild(skills);
+      card.appendChild(details);
+    }
+    grid.appendChild(card);
+  });
+  renderAttributeSummary('treasureStatsSummary', treasureBaseAttributeTotals(treasures, combatCatalog));
+}
+
 function renderRuneSummary() {
   renderAttributeSummary('runeStatsSummary', runeAttributeTotals(state, combatCatalog));
   const activeList = document.getElementById('activeRuneBonuses');
@@ -836,17 +1236,23 @@ function renderNotes() {
 
   notesPanel.innerHTML = `
     • IPA source: ${ipaSource.name}. ${ipaSource.tableCount} LocalModel tables were identified.<br>
-    • Character, gear, curio, rune and emblem data comes from version ${gameData.version}.<br>
+    • Character, gear, curio, rune, emblem, treasure, skin, Sigil and Statue data comes from version ${gameData.version}.<br>
     • Rune substats use the game's allowed attributes and slot limits; exact rolls and upgrades are not validated.<br>
     • Emblem passive attributes and selected conditional effects are included when their battle mode permits them; other emblem effects remain excluded.<br>
+    • Treasure base, rarity and applicable direct skill attributes are included; other treasure skill effects are not simulated.<br>
+    • Unlocked skin shared stats and applicable direct skill attributes are included; triggered and other non-attribute skin effects are not simulated.<br>
+    • Sigil and Statue direct attributes are included; triggered Sigil skills are not simulated.<br>
     • Supported damage-related curio buffs and Zephyr Grace use the entered uptimes. Other triggered effects and links remain excluded.<br>
-    • Character level, stars, weapon progression and passive team attributes affect normal-hit estimates. Combat AI and skill rotations are not simulated.
+    • Character level, stars, weapon progression and passive team attributes affect projectile estimates. Combat AI and skill rotations are not simulated.
   `;
 }
 
 function render() {
   renderTeam();
   renderCharacter();
+  renderTreasures();
+  renderSkinCollection();
+  renderStatue();
   renderDamageSimulation();
   document.querySelectorAll('[data-build-editor]').forEach((element) => {
     element.hidden = !state;
@@ -859,6 +1265,7 @@ function render() {
   renderCurioGrid();
   renderRuneGrid();
   renderEmblemGrid();
+  renderSigils();
   renderSummaryRows();
 }
 
@@ -902,6 +1309,21 @@ function randomizeBuild() {
 
 function init() {
   const heroSelect = document.getElementById('heroSelect');
+  const skinSelect = document.getElementById('skinSelect');
+  skinSelect.addEventListener('change', () => {
+    state.skinId = skinSelect.value ? Number(skinSelect.value) : null;
+    if (state.skinId && !Object.hasOwn(ownedSkins, state.skinId)) ownedSkins[state.skinId] = 1;
+    render();
+  });
+  const skinFilter = document.getElementById('skinCollectionHero');
+  document.getElementById('statueLevel').addEventListener('change', (event) => {
+    statue.level = Number(event.target.value);
+    render();
+  });
+  skinFilter.addEventListener('change', () => {
+    skinCollectionHero = Number(skinFilter.value);
+    renderSkinCollection();
+  });
   heroSelect.addEventListener('change', () => {
     const id = heroSelect.value ? Number(heroSelect.value) : null;
     if (id !== null && team.some((heroId, index) => index !== activeSlot && heroId === id)) {

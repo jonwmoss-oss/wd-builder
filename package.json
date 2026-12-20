@@ -27,6 +27,7 @@
       "index.html",
       "style.css",
       "app.js",
+      "game-math.js",
       "damage-simulation.js",
       "loadouts.js",
       "progression.js",
@@ -34,7 +35,10 @@
       "equipment-data.js",
       "team-data.js",
       "emblem-data.js",
-      "progression-data.js"
+      "progression-data.js",
+      "treasure-data.js",
+      "skin-data.js",
+      "sigil-statue-data.js"
     ],
     "mac": {
       "identity": null

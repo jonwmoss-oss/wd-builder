@@ -1,0 +1,51 @@
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+function assertEqual(actual, expected, message) {
+  if (actual !== expected) throw new Error(`${message}: expected ${expected}, got ${actual}`);
+}
+
+const catalog = {
+  gear: new Map(), refinements: new Map(), curios: new Map(), curioSkills: new Map(),
+  runes: new Map(), runeStats: new Map(), runeSets: new Map(), emblems: new Map(),
+  progression: progressionData,
+  treasures: new Map(treasureData.items.map((treasure) => [treasure.id, treasure])),
+  treasureAttributeGroups: treasureData.attributeGroups
+};
+const hero = (id) => gameData.characters.find((character) => character.id === id);
+const makeBuild = (id) => ({
+  characterId: id, characterLevel: 1, characterLevelIndex: 0, weaponUpgrade: 0, weaponStarIndex: 0,
+  gear: {}, curios: {}, runes: [], emblems: [],
+  simulation: { coefficient: 100, hitsPerSecond: 1, targetsPerHit: 1, extraAttack: 0 }
+});
+const ice = hero(100010);
+const fire = hero(100001);
+const voidHero = hero(100029);
+const gyro = [{ id: 441011, quality: 1 }];
+assertEqual(treasureBaseAttributeTotals(gyro, catalog).get(2), 50, 'Common treasure base ATK');
+assertEqual(treasureAttributesForHero(gyro, catalog, ice).get(25), undefined, 'Common treasure skill is locked');
+gyro[0].quality = 3;
+assertEqual(treasureBaseAttributeTotals(gyro, catalog).get(2), 300, 'Quality stats replace earlier quality stats');
+assertEqual(treasureAttributesForHero(gyro, catalog, ice).get(25), 500, 'Latest Ice skill tier replaces earlier tier');
+assertEqual(treasureAttributesForHero(gyro, catalog, fire).get(25), undefined, 'Ice skill excludes Fire heroes');
+assertEqual(treasureAttributesForHero(gyro, catalog, voidHero).get(25), 500, 'Ice skill targets Xenoscape heroes');
+
+const malefurn = [{ id: 441061, quality: 3 }];
+assertEqual(treasureAttributesForHero(malefurn, catalog, ice).get(2), 1800,
+  'Character-specific skill includes its direct game-table ATK bonus');
+assertEqual(treasureAttributesForHero(malefurn, catalog, fire).get(2), 300,
+  'Character-specific skill does not affect other heroes');
+assertEqual(treasureAttributesForHero([...gyro, ...malefurn], catalog, fire).get(2), 600,
+  'Base and quality stats from different treasures add together');
+
+const members = [ice, fire].map((entry) => ({ hero: entry, build: makeBuild(entry.id) }));
+const scenario = {
+  mode: 'single', duration: 10, defence: 100, health: 1000,
+  critResistance: 100, targets: 1, pvpMultiplier: 1, teamBonus: 0
+};
+const without = estimateTeamDamage(members, catalog, scenario);
+const withTreasure = estimateTeamDamage(members, catalog, scenario, gyro);
+assert(withTreasure.results[0].dps > without.results[0].dps, 'Treasure increases Ice hero damage');
+assert(withTreasure.results[1].dps > without.results[1].dps, 'Shared treasure ATK increases Fire hero damage');
+assert(withTreasure.dps > without.dps, 'Treasure damage is reflected in the team total');
+print('Treasure tests passed');

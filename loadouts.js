@@ -1,8 +1,11 @@
-function createTeamLoadout(team, builds, activeSlot) {
+function createTeamLoadout(team, builds, activeSlot, treasures = Array(12).fill(null), ownedSkins = {}, statue = null) {
   return JSON.parse(JSON.stringify({
     version: 1,
     slots: team.map((id) => id === null ? null : builds.get(id)),
-    activeSlot
+    activeSlot,
+    treasures,
+    ownedSkins,
+    statue
   }));
 }
 
@@ -11,11 +14,53 @@ function isValidTeamLoadout(loadout, catalog) {
   const number = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
   if (!loadout || loadout.version !== 1 || !Array.isArray(loadout.slots) || loadout.slots.length !== 5 ||
       !integer(loadout.activeSlot, 0, 4)) return false;
+  if (loadout.treasures !== undefined) {
+    if (!Array.isArray(loadout.treasures) || loadout.treasures.length !== 12) return false;
+    const treasureIds = new Set();
+    if (!loadout.treasures.every((selection) => {
+      if (selection === null) return true;
+      if (!selection || !catalog.treasures || !catalog.treasures.has(selection.id) ||
+          !integer(selection.quality, 1, 15) || treasureIds.has(selection.id)) return false;
+      treasureIds.add(selection.id);
+      return true;
+    })) return false;
+  }
+  if (loadout.ownedSkins !== undefined) {
+    if (!loadout.ownedSkins || typeof loadout.ownedSkins !== 'object' || Array.isArray(loadout.ownedSkins)) return false;
+    if (!Object.entries(loadout.ownedSkins).every(([id, star]) => {
+      const skin = catalog.skins && catalog.skins.get(Number(id));
+      return String(Number(id)) === id && skin && integer(star, 1, skin.maxStar);
+    })) return false;
+  }
+  if (loadout.statue !== undefined && loadout.statue !== null) {
+    const statue = loadout.statue;
+    if (!statue || !catalog.statueLevels.some((entry) => entry.level === statue.level) ||
+        !Array.isArray(statue.entries) || statue.entries.length !== 5 ||
+        !statue.entries.every((entry) => {
+          if (entry === null) return true;
+          if (!entry || !integer(entry.id, 1, 1000000) || !integer(entry.quality, 1, 10)) return false;
+          const option = catalog.statueAttributes.find((item) => item.id === entry.id && item.quality === entry.quality);
+          return option && integer(entry.value, 0, option.maximum);
+        })) return false;
+  }
   const seen = new Set();
   return loadout.slots.every((build) => {
     if (build === null) return true;
     if (!build || !catalog.characters.has(build.characterId) || seen.has(build.characterId)) return false;
     seen.add(build.characterId);
+    if (build.sigils !== undefined) {
+      if (!build.sigils || typeof build.sigils !== 'object' || Array.isArray(build.sigils) ||
+          !Object.entries(build.sigils).every(([id, level]) => {
+            const node = catalog.sigils && catalog.sigils.get(Number(id));
+            return String(Number(id)) === id && node && node.hero === build.characterId &&
+              integer(level, 1, node.levels.length);
+          })) return false;
+    }
+    if (build.skinId !== undefined && build.skinId !== null) {
+      const skin = catalog.skins && catalog.skins.get(build.skinId);
+      if (!skin || skin.hero !== build.characterId || !loadout.ownedSkins ||
+          !Object.hasOwn(loadout.ownedSkins, build.skinId)) return false;
+    }
     const progression = catalog.progression[build.characterId];
     if (!progression || !integer(build.characterLevelIndex, 0, progression.stars.length - 1) ||
         (build.characterLevel !== undefined && !integer(build.characterLevel, 1, 200)) ||
@@ -59,6 +104,13 @@ function isValidTeamLoadout(loadout, catalog) {
       ['mainUptime', 'weaponUptime', 'healUptime', 'dodgeUptime'].every((key) =>
         build.simulation[key] === undefined || number(build.simulation[key], 0, 100)) &&
       (build.simulation.emblemKillStacks === undefined || number(build.simulation.emblemKillStacks, 0, 99)) &&
-      (build.simulation.exCastInterval === undefined || number(build.simulation.exCastInterval, 0, 3600));
+      (build.simulation.exCastInterval === undefined || number(build.simulation.exCastInterval, 0, 3600)) &&
+      (build.simulation.attackType === undefined || ['normal', 'weapon'].includes(build.simulation.attackType)) &&
+      (build.simulation.projectileElement === undefined ||
+        ['hero', 'none', 'Ice', 'Fire', 'Electro', 'Arcane', 'Wind', 'Xenoscape'].includes(build.simulation.projectileElement)) &&
+      (build.simulation.specialElement === undefined ||
+        ['none', 'pierce', 'explosion', 'ricochet'].includes(build.simulation.specialElement)) &&
+      (build.simulation.projectileCritBonus === undefined || number(build.simulation.projectileCritBonus, -100, 100)) &&
+      (build.simulation.guaranteedHit === undefined || typeof build.simulation.guaranteedHit === 'boolean');
   });
 }

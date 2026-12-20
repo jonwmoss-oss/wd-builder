@@ -3,3 +3,5 @@ release/
 *.ipa
 IMG_6851.png
 .DS_Store
+/tools/game-hit-reference/bin/
+/tools/game-hit-reference/obj/

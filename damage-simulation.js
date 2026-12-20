@@ -1,16 +1,23 @@
 // Expected normal-hit estimates based on Wittle Defender 2.0.5 battle logic.
 const combatClassStats = {
-  Fighter: { attack: 103, crit: 115, damage: 48, levelDamage: 138 },
-  Mage: { attack: 106, crit: 116, damage: 50, levelDamage: 139 },
-  Ranger: { attack: 109, crit: 117, damage: 52, levelDamage: 140 },
-  Support: { attack: 112, crit: 118, damage: 54, levelDamage: 141 }
+  Fighter: { attack: 103, crit: 115, damage: 48, resistance: 49, levelDamage: 138 },
+  Mage: { attack: 106, crit: 116, damage: 50, resistance: 51, levelDamage: 139 },
+  Ranger: { attack: 109, crit: 117, damage: 52, resistance: 53, levelDamage: 140 },
+  Support: { attack: 112, crit: 118, damage: 54, resistance: 55, levelDamage: 141 }
 };
 const combatElements = {
   Ice: { damage: 25, resistance: 26, levelDamage: 132 },
   Fire: { damage: 27, resistance: 28, levelDamage: 133 },
   Electro: { damage: 29, resistance: 30, levelDamage: 134 },
+  Arcane: { damage: 31, resistance: 32, levelDamage: 135 },
   Wind: { damage: 33, resistance: 34, levelDamage: 136 },
   Xenoscape: { damage: 59, resistance: 60, levelDamage: 137 }
+};
+const treasureElementNames = { 1: 'Ice', 2: 'Fire', 3: 'Electro', 5: 'Wind', 6: 'Xenoscape' };
+const combatSpecialElements = {
+  pierce: { damage: 35, resistance: 36 },
+  explosion: { damage: 37, resistance: 38 },
+  ricochet: { damage: 39, resistance: 40 }
 };
 // Rune_RuneAttribute uses this pool for every rune stat table in version 2.0.5.
 const runeSubstatIds = [1, 3, 6, 2, 7, 4, 47, 18, 44, 57, 11];
@@ -83,13 +90,45 @@ function emblemSkillAvailable(emblem, catalog, scenario) {
   return !skill.battleTypes.length || skill.battleTypes.includes(battleType);
 }
 
-function combatTeamEffects(members, catalog, scenario = { mode: 'single' }) {
+function skinCollectionAttributes(ownedSkins, catalog) {
+  const attributes = new Map();
+  Object.entries(ownedSkins).forEach(([id, star]) => {
+    const skin = catalog.skins.get(Number(id));
+    skin.attributes.forEach(([stat, value]) => attributes.set(stat, (attributes.get(stat) || 0) + value));
+    skin.starAttributes.forEach(([stat, value]) =>
+      attributes.set(stat, (attributes.get(stat) || 0) + value * (star - 1))
+    );
+  });
+  return attributes;
+}
+
+function activeSkinSkills(heroId, equippedSkin, ownedSkins, catalog) {
+  const skills = [];
+  Object.entries(ownedSkins).forEach(([id, star]) => {
+    const skin = catalog.skins.get(Number(id));
+    if (skin.hero !== heroId) return;
+    if (skin.offField || skin.id === equippedSkin) skills.push(...skin.skills);
+    skills.push(...skin.starSkills.filter((skill) => skill.star <= star));
+  });
+  return skills;
+}
+
+function combatTeamEffects(members, catalog, scenario = { mode: 'single' }, ownedSkins = {}) {
   const allies = new Map();
   const enemies = new Map();
   const emblemAllies = new Map(members.map(({ hero }) => [hero.id, 0]));
+  const skinSelf = new Map(members.map(({ hero }) => [hero.id, new Map()]));
+  const skinGlobal = Object.keys(ownedSkins).length ? skinCollectionAttributes(ownedSkins, catalog) : new Map();
   const inherited = new Set(catalog.progression.campInheritedAttributes);
   members.forEach(({ hero, build }) => {
-    progressionEffects(build, catalog).skills.forEach(({ attributes, target }) => {
+    const skinSkills = activeSkinSkills(hero.id, build.skinId, ownedSkins, catalog);
+    skinSkills.filter(({ target }) => target.length === 0).forEach(({ attributes }) =>
+      attributes.forEach(([id, value]) => {
+        const stats = skinSelf.get(hero.id);
+        stats.set(id, (stats.get(id) || 0) + value);
+      })
+    );
+    [...progressionEffects(build, catalog).skills, ...skinSkills].forEach(({ attributes, target }) => {
       if (target.length !== 1 || (target[0] !== 1 && target[0] !== 2)) return;
       const destination = target[0] === 1 ? allies : enemies;
       attributes.forEach(([id, value]) => {
@@ -105,7 +144,7 @@ function combatTeamEffects(members, catalog, scenario = { mode: 'single' }) {
       });
     });
   });
-  return { allies, enemies, emblemAllies };
+  return { allies, enemies, emblemAllies, skinGlobal, skinSelf };
 }
 
 function activeRuneSetEffects(build, catalog) {
@@ -180,6 +219,58 @@ function emblemBaseAttributeTotals(build, catalog) {
   return attributes;
 }
 
+function sigilAttributeTotals(build, catalog) {
+  const attributes = new Map();
+  Object.entries(build.sigils || {}).forEach(([id, level]) => {
+    const node = catalog.sigils.get(Number(id));
+    node.levels[level - 1].attributes.forEach(([stat, value]) =>
+      attributes.set(stat, (attributes.get(stat) || 0) + value)
+    );
+  });
+  return attributes;
+}
+
+function statueAttributeTotals(statue, catalog) {
+  const attributes = new Map();
+  if (!statue) return attributes;
+  const slots = catalog.statueLevels.find((entry) => entry.level === statue.level).slots;
+  statue.entries.slice(0, slots).filter(Boolean).forEach(({ id, value }) =>
+    attributes.set(id, (attributes.get(id) || 0) + value)
+  );
+  return attributes;
+}
+
+function treasureBaseAttributeTotals(selections, catalog) {
+  const attributes = new Map();
+  selections.filter(Boolean).forEach(({ id, quality }) => {
+    const treasure = catalog.treasures.get(id);
+    const qualityAttributes = quality === 1 ? [] : catalog.treasureAttributeGroups[treasure.attributeGroup][quality];
+    [...treasure.attributes, ...qualityAttributes].forEach(([stat, value]) =>
+      attributes.set(stat, (attributes.get(stat) || 0) + value)
+    );
+  });
+  return attributes;
+}
+
+function currentTreasureSkill(treasure, quality) {
+  return treasure.skills.filter((skill) => skill.quality <= quality).at(-1);
+}
+
+function treasureAttributesForHero(selections, catalog, hero) {
+  const attributes = treasureBaseAttributeTotals(selections, catalog);
+  selections.filter(Boolean).forEach(({ id, quality }) => {
+    const skill = currentTreasureSkill(catalog.treasures.get(id), quality);
+    if (!skill) return;
+    const [target, ...values] = skill.target;
+    const applies = target === 1 || (target === 3 && values.includes(hero.id)) ||
+      (target === 4 && values.some((element) => treasureElementNames[element] === hero.element));
+    if (applies) skill.attributes.forEach(([stat, value]) =>
+      attributes.set(stat, (attributes.get(stat) || 0) + value)
+    );
+  });
+  return attributes;
+}
+
 function combatAttributes(hero, build, catalog, teamEffects, scenario = { mode: 'single' }) {
   const attributes = new Map();
   function add(id, value) {
@@ -194,13 +285,22 @@ function combatAttributes(hero, build, catalog, teamEffects, scenario = { mode: 
   add(18, hero.id === 100014 ? 500 : 100);
   const progression = progressionEffects(build, catalog);
   addPairs(progression.star.attributes);
+  const growthRate = gameMath.mul(gameMath.fromNumber(build.characterLevel - 1),
+    gameMath.ratio(progression.star.growth, 10000));
   progression.character.levelGrowth.forEach(([id, value]) =>
-    add(id, Math.floor(value * (build.characterLevel - 1) * progression.star.growth / 10000))
+    add(id, gameMath.floorInt(gameMath.mul(gameMath.fromNumber(value), growthRate)))
   );
   progression.skills.filter((skill) => skill.target.length === 0)
     .forEach((skill) => addPairs(skill.attributes));
   if (progression.weapon) addPairs(progression.weapon.attributes);
   teamEffects.allies.forEach((value, id) => add(id, value));
+  if (teamEffects.skinGlobal) teamEffects.skinGlobal.forEach((value, id) => add(id, value));
+  if (teamEffects.skinSelf && teamEffects.skinSelf.has(hero.id)) {
+    teamEffects.skinSelf.get(hero.id).forEach((value, id) => add(id, value));
+  }
+  if (teamEffects.treasures && teamEffects.treasures.has(hero.id)) {
+    teamEffects.treasures.get(hero.id).forEach((value, id) => add(id, value));
+  }
   Object.values(build.gear).filter(Boolean).forEach((selection) => {
     const item = catalog.gear.get(selection.id);
     addPairs(item.base);
@@ -214,6 +314,8 @@ function combatAttributes(hero, build, catalog, teamEffects, scenario = { mode: 
     addPairs(catalog.curios.get(selection.id).attributes);
   });
   runeAttributeTotals(build, catalog).forEach((value, id) => add(id, value));
+  sigilAttributeTotals(build, catalog).forEach((value, id) => add(id, value));
+  if (teamEffects.statue) teamEffects.statue.forEach((value, id) => add(id, value));
   if (teamEffects.timed && teamEffects.timed.has(hero.id)) {
     teamEffects.timed.get(hero.id).forEach((value, id) => add(id, value));
   }
@@ -247,51 +349,105 @@ function estimateCharacterDamage(hero, build, catalog, scenario, teamEffects) {
   }
   const attributes = combatAttributes(hero, build, catalog, teamEffects, scenario);
   const value = (id) => attributes.get(id) || 0;
-  const percent = (id) => value(id) / 10000;
+  const f = gameMath;
+  const one = f.scale;
+  const percent = (id) => f.ratio(value(id), 10000);
+  const minPercent = f.ratio(-8000, 10000);
+  const scaled = (id) => f.max(minPercent, percent(id));
+  const factor = (bonus) => f.add(one, bonus);
+  const multiplyAll = (initial, factors) => factors.reduce((result, next) => f.mul(result, next), initial);
   const classStats = combatClassStats[hero.role];
-  const attackPercent = Math.max(-0.8, percent(2)) + percent(classStats.attack);
-  const attack = Math.max(0, Math.floor(
-    Math.max(1, value(1) + build.simulation.extraAttack) *
-    Math.max(1, value(67)) *
-    (1 + Math.max(-0.8, percent(129))) *
-    (1 + Math.max(-0.8, percent(70))) *
-    (1 + attackPercent) *
-    (1 + Math.max(-0.8, percent(154)))
-  ));
-  const defence = scenario.defence;
-  const defenceFactor = attack === 0 ? 0 : defence > attack
-    ? 0.4 + 0.1 * Math.pow(1.5, -2 * (defence / attack - 1))
-    : attack / (attack + defence);
+  const attackPercent = f.add(scaled(2), f.max(0n, percent(classStats.attack)));
+  const attack = Math.max(0, f.floorInt(multiplyAll(
+    f.fromNumber(Math.max(1, value(1) + build.simulation.extraAttack)),
+    [f.fromNumber(Math.max(1, value(67))), factor(scaled(129)), factor(scaled(70)),
+      factor(attackPercent), factor(scaled(154)), factor(percent(78))]
+  )));
+  const enemyValue = (id) => teamEffects.enemies.get(id) || 0;
+  const targetPercent = (key, id) => f.ratio((scenario[key] ?? 0) * 100 + enemyValue(id), 10000);
+  const defenceFactor = f.defenseFactor(attack, scenario.defence);
   const critRating = value(42);
-  const critRatingChance = critRating > 0 ? critRating / (critRating + 3 * scenario.critResistance) : 0;
-  const critChance = Math.min(0.75, Math.max(0, critRatingChance + percent(18) + percent(classStats.crit)));
-  const critMultiplier = Math.min(4, Math.max(1, 1.5 + percent(20) + percent(44)));
-  const damageBonus = Math.max(0.1, 1 + percent(13)) *
-    Math.max(0.1, 1 + percent(130)) * Math.max(0.1, 1 + percent(157)) *
-    (1 + Math.max(-0.8, percent(162)));
-  const element = combatElements[hero.element];
-  const elementPercent = (id) => Math.max(-0.8, percent(id));
-  let elementBonus = element ? elementPercent(element.damage) : 0;
-  let levelElementBonus = element ? elementPercent(element.levelDamage) : 0;
-  if (hero.element === 'Xenoscape') {
-    elementBonus += Math.max(...[25, 27, 29, 31, 33].map(elementPercent));
-    levelElementBonus += Math.max(...[132, 133, 134, 135, 136].map(elementPercent));
+  const targetCritRating = scenario.critResistance + enemyValue(43);
+  const critAttribute = f.add(percent(18), percent(classStats.crit));
+  const critRatingChance = f.divide(f.fromNumber(critRating), f.fromNumber(critRating + 3 * targetCritRating));
+  const baseCritChance = critRating > 0 || critAttribute > 0n
+    ? f.min(f.ratio(75, 100), f.max(0n,
+      f.sub(f.add(critRatingChance, critAttribute), targetPercent('critRateResistance', 19)))) : 0n;
+  const critChance = f.number(f.max(0n, f.min(one,
+    f.add(baseCritChance, f.ratio(build.simulation.projectileCritBonus ?? 0, 100)))));
+  const critMultiplier = f.min(f.fromNumber(4), f.max(one,
+    f.add(f.sub(f.add(f.divide(percent(20), factor(targetPercent('critDamageReduction', 41))), percent(44)),
+      targetPercent('critDamageResistance', 58)), f.ratio(15, 10))));
+  const damageFactors = [[13, 'damageReduction', 14], [130, 'levelDamageReduction', 131],
+    [157, 'finalDamageReduction', 158]].map(([id, key, enemy]) =>
+    f.max(f.ratio(1, 10), f.sub(factor(percent(id)), targetPercent(key, enemy))));
+  const weaponFactors = build.simulation.attackType === 'weapon'
+    ? [factor(scaled(128)), factor(scaled(142))] : [factor(scaled(162))];
+  const elementName = build.simulation.projectileElement === 'none' ? null
+    : !build.simulation.projectileElement || build.simulation.projectileElement === 'hero'
+      ? hero.element : build.simulation.projectileElement;
+  const element = combatElements[elementName];
+  let elementBonus = element ? scaled(element.damage) : 0n;
+  let levelElementBonus = element ? scaled(element.levelDamage) : 0n;
+  if (elementName === 'Xenoscape') {
+    elementBonus = f.add(elementBonus, [25, 27, 29, 31, 33].map(scaled).reduce(f.max));
+    levelElementBonus = f.add(levelElementBonus, [132, 133, 134, 135, 136].map(scaled).reduce(f.max));
   }
-  const enemyResistance = element ? Math.min(0.8, (teamEffects.enemies.get(element.resistance) || 0) / 10000) : 0;
-  const elementFactor = (1 + elementBonus) * Math.max(0.4, 1 - enemyResistance) * (1 + levelElementBonus);
-  const classFactor = (1 + percent(classStats.damage)) * (1 + Math.max(-0.8, percent(classStats.levelDamage)));
-  const hit = attack * defenceFactor * build.simulation.coefficient / 100 * damageBonus *
-    elementFactor * classFactor * (1 + critChance * (critMultiplier - 1));
+  const enemyResistance = element ? f.min(f.ratio(8000, 10000),
+    targetPercent('elementResistance', element.resistance)) : 0n;
+  let elementFactor = f.mul(factor(elementBonus), f.max(f.ratio(4, 10), f.sub(one, enemyResistance)));
+  elementFactor = f.mul(elementFactor, factor(levelElementBonus));
+  const specialElement = combatSpecialElements[build.simulation.specialElement];
+  if (specialElement) {
+    const specialResistance = f.min(f.ratio(8000, 10000),
+      targetPercent('specialResistance', specialElement.resistance));
+    elementFactor = f.mul(elementFactor, f.mul(factor(scaled(specialElement.damage)),
+      f.max(f.ratio(4, 10), f.sub(one, specialResistance))));
+  }
+  const classFactor = f.mul(f.mul(factor(percent(classStats.damage)),
+    f.max(f.ratio(4, 10), f.sub(one, targetPercent('classResistance', classStats.resistance)))),
+  factor(scaled(classStats.levelDamage)));
+  const targetBonus = scenario.targetKind === 'boss' ? f.mul(factor(scaled(101)), factor(scaled(148)))
+    : scenario.targetKind === 'monster' ? f.mul(factor(scaled(102)), factor(scaled(149))) : one;
+  const targetEvasion = Math.max(0, (scenario.evasion ?? 0) + enemyValue(24));
+  const hitStrength = f.fromNumber(Math.max(0, value(23)));
+  const accuracy = f.sub(f.max(f.ratio(2, 10),
+    f.add(f.sub(percent(56), targetPercent('evasionChance', 57)),
+      f.divide(f.add(one, hitStrength), f.add(f.add(one, hitStrength), f.fromNumber(targetEvasion))))),
+  targetPercent('extraEvasion', 73));
+  const hitChance = build.simulation.guaranteedHit ? 1 : f.number(f.max(0n, f.min(one, f.add(accuracy, 1n))));
+  const destroyChance = f.number(f.max(0n, f.min(one, percent(160))));
+  const destroyMultiplier = f.max(one, factor(percent(161)));
+  const modeMultiplier = f.fromNumber(scenario.mode === 'pvp' ? scenario.pvpMultiplier : 1);
+  const divisor = Math.max(1, Math.floor((scenario.damageDivisor ?? 1) + enemyValue(66)));
+  const baseHit = multiplyAll(f.fromNumber(attack), [defenceFactor, modeMultiplier,
+    f.ratio(build.simulation.coefficient, 100), ...damageFactors]);
+  const damageFor = (critical, destroy) => {
+    let raw = critical ? f.mul(baseHit, critMultiplier) : baseHit;
+    raw = f.divideInt(raw, BigInt(divisor));
+    raw = multiplyAll(raw, [elementFactor, classFactor, targetBonus,
+      factor(f.ratio(scenario.teamBonus, 100)), ...weaponFactors]);
+    if (destroy) raw = f.mul(raw, destroyMultiplier);
+    const amount = Number(raw >> 16n);
+    return amount < 0 ? 2147483647 : amount;
+  };
+  const expectedFor = (critical) => (1 - destroyChance) * damageFor(critical, false) +
+    destroyChance * damageFor(critical, true);
+  const hit = hitChance * ((1 - critChance) * expectedFor(false) + critChance * expectedFor(true));
   const targets = Math.min(scenario.mode === 'single' ? 1 : scenario.targets, build.simulation.targetsPerHit);
-  const modeMultiplier = scenario.mode === 'pvp' ? scenario.pvpMultiplier : 1;
-  const dps = hit * build.simulation.hitsPerSecond * targets *
-    (1 + scenario.teamBonus / 100) * modeMultiplier;
-  return { attack, critChance, critMultiplier, hit, targets, dps };
+  const dps = hit * build.simulation.hitsPerSecond * targets;
+  return { attack, critChance, critMultiplier: f.number(critMultiplier), hitChance, hit, targets, dps };
 }
 
-function estimateTeamDamage(members, catalog, scenario) {
-  const teamEffects = combatTeamEffects(members, catalog, scenario);
+function estimateTeamDamage(members, catalog, scenario, treasures = [], ownedSkins = {}, statue = null) {
+  const teamEffects = combatTeamEffects(members, catalog, scenario, ownedSkins);
   teamEffects.timed = timedTeamAttributes(members, catalog);
+  if (statue) teamEffects.statue = statueAttributeTotals(statue, catalog);
+  if (treasures.some(Boolean)) {
+    teamEffects.treasures = new Map(members.map(({ hero }) =>
+      [hero.id, treasureAttributesForHero(treasures, catalog, hero)]
+    ));
+  }
   const results = members.map(({ hero, build }) => {
     const base = estimateCharacterDamage(hero, build, catalog, scenario, teamEffects);
     const interval = build.simulation.exCastInterval || 0;
