@@ -48,4 +48,33 @@ const withTreasure = estimateTeamDamage(members, catalog, scenario, gyro);
 assert(withTreasure.results[0].dps > without.results[0].dps, 'Treasure increases Ice hero damage');
 assert(withTreasure.results[1].dps > without.results[1].dps, 'Shared treasure ATK increases Fire hero damage');
 assert(withTreasure.dps > without.dps, 'Treasure damage is reflected in the team total');
+
+const selections = [...gyro, ...malefurn];
+const expectedEffects = combatTeamEffects(members, catalog, scenario);
+expectedEffects.timed = timedTeamAttributes(members, catalog);
+expectedEffects.treasures = new Map(members.map(({ hero: member }) =>
+  [member.id, treasureAttributesForHero(selections, catalog, member)]
+));
+const expected = members.map(({ hero: member, build }) =>
+  estimateCharacterDamage(member, build, catalog, scenario, expectedEffects)
+);
+let treasureLookups = 0;
+const trackingTreasures = new Map(catalog.treasures);
+trackingTreasures.get = (id) => {
+  treasureLookups++;
+  return catalog.treasures.get(id);
+};
+const trackedCatalog = { ...catalog, treasures: trackingTreasures };
+const combined = estimateTeamDamage(members, trackedCatalog, scenario, selections);
+combined.results.forEach((result, index) =>
+  assertEqual(result.dps, expected[index].dps, 'Shared base attributes preserve hero-specific treasure effects')
+);
+assert(treasureLookups <= selections.length * (members.length + 1),
+  'Treasure base attributes are calculated at most once per team estimate');
+gyro[0].quality = 1;
+const reduced = estimateTeamDamage(members, catalog, scenario, selections);
+assert(reduced.results[0].dps < combined.results[0].dps, 'A quality change invalidates shared base attributes');
+gyro[0].quality = 3;
+assertEqual(estimateTeamDamage(members, catalog, scenario, selections).dps, combined.dps,
+  'Restoring treasure quality restores the estimate');
 print('Treasure tests passed');

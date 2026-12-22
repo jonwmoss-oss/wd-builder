@@ -145,6 +145,34 @@ const beforeCasts = estimateTeamDamage([emblemMembers[0]], emblemCatalog, emblem
 owner.simulation.exCastInterval = 2;
 const withCasts = estimateTeamDamage([emblemMembers[0]], emblemCatalog, emblemScenario).dps;
 assertClose(withCasts / beforeCasts, 1.0851220980633303, 'Captain stacks build up on EX cast events and stop at the cap');
+owner.emblems.push(findEmblem(2).id);
+emblemScenario.shieldUptime = 50;
+emblemScenario.duration = 7;
+const captain = emblemData[owner.emblems[0]].captain;
+const captainEffects = combatTeamEffects(emblemMembers, emblemCatalog, emblemScenario);
+captainEffects.timed = timedTeamAttributes(emblemMembers, emblemCatalog);
+let expectedCaptainDps = 0;
+let expectedCaptainHit = 0;
+for (let time = 0; time < emblemScenario.duration; time += owner.simulation.exCastInterval) {
+  const stacks = Math.min(time / owner.simulation.exCastInterval, captain.maxStacks);
+  const effects = { ...captainEffects, captainBonus: new Map([[emblemMembers[0].hero.id, captain.damage * stacks]]) };
+  const estimate = estimateCharacterDamage(emblemMembers[0].hero, owner, emblemCatalog, emblemScenario, effects);
+  const elapsed = Math.min(owner.simulation.exCastInterval, emblemScenario.duration - time);
+  expectedCaptainDps += estimate.dps * elapsed;
+  expectedCaptainHit += estimate.hit * elapsed;
+}
+const captainTeam = estimateTeamDamage(emblemMembers, emblemCatalog, emblemScenario);
+assertClose(captainTeam.results[0].dps, expectedCaptainDps / emblemScenario.duration,
+  'Cached captain attributes preserve the independently calculated stack DPS');
+assertClose(captainTeam.results[0].hit, expectedCaptainHit / emblemScenario.duration,
+  'Cached captain attributes preserve the independently calculated stack hit');
+owner.characterLevel = 2;
+const changedCaptainTeam = estimateTeamDamage(emblemMembers, emblemCatalog, emblemScenario);
+assert(changedCaptainTeam.results[0].attack > captainTeam.results[0].attack,
+  'Captain attribute cache reflects build changes between estimates');
+owner.characterLevel = 1;
+owner.emblems.pop();
+emblemScenario.duration = 10;
 owner.simulation.exCastInterval = 10;
 assertClose(estimateTeamDamage([emblemMembers[0]], emblemCatalog, emblemScenario).dps / beforeCasts, 1,
   'A cast at the end of the encounter adds no damage');
