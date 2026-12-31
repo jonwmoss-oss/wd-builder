@@ -25,21 +25,24 @@ async function main() {
 
   try {
     let page = await launch();
+    const openTab = (name) => page.getByRole('tab', { name, exact: true }).click();
     const heroSelect = page.locator('#heroSelect');
     const character = '100031';
     assert.ok(character);
     await heroSelect.selectOption(character);
     assert.equal(await page.locator('#treasureGrid > .slot-card').count(), 12);
+    await openTab('Treasures');
     await page.getByLabel('Treasure 1 name').selectOption({ label: 'Soulfrost Gyro' });
     await page.getByLabel('Treasure 1 quality').selectOption('3');
     assert.equal(await page.getByLabel('Treasure 2 name').locator('option[value="441011"]').isDisabled(), true);
     await page.getByText('ATK%: +3%', { exact: true }).waitFor();
+    await openTab('Skins');
     await page.locator('#skinSelect').selectOption('62');
     await page.locator('#skinCollectionHero').selectOption(character);
     await page.getByLabel('Savory Tide star level').selectOption('5');
     await page.locator('#skinCollectionHero').selectOption('100037');
     await page.getByLabel(/Snowborne Sprite/).check();
-    await page.getByText('Sigil nodes', { exact: true }).click();
+    await openTab('Emblems & Sigils');
     const root = await page.getByRole('button', { name: /^Sigil 1:/ }).boundingBox();
     const left = await page.getByRole('button', { name: /^Sigil 2:/ }).boundingBox();
     const right = await page.getByRole('button', { name: /^Sigil 3:/ }).boundingBox();
@@ -54,11 +57,21 @@ async function main() {
     assert.ok(await page.locator('#sigilGrid svg path.active').count() > 0, 'Active Sigils illuminate their branch');
     await page.getByRole('button', { name: /^Sigil 1:/ }).click();
     assert.equal(await page.getByLabel('Sigil 1 level').inputValue(), '2');
+    await openTab('Statue & Array');
     await page.locator('#statueLevel').selectOption('4');
     await page.getByLabel('Statue stat 5 attribute').selectOption('2');
     await page.getByLabel('Statue stat 5 quality').selectOption('10');
     await page.getByLabel('Statue stat 5 value').fill('12.5');
     await page.getByLabel('Statue stat 5 value').dispatchEvent('change');
+    await openTab('Overview');
+    const beforeTalents = await page.locator('#teamDamageResults').textContent();
+    await openTab('Talent cards');
+    await page.getByLabel('War Fury level', { exact: true }).fill('2');
+    await page.getByLabel('War Fury level', { exact: true }).dispatchEvent('change');
+    await page.getByText('Team ATK +40', { exact: true }).waitFor();
+    await openTab('Overview');
+    assert.notEqual(await page.locator('#teamDamageResults').textContent(), beforeTalents);
+    await page.getByText('Assumptions for the selected character', { exact: true }).click();
     await page.locator('#simulationAttackType').selectOption('weapon');
     await page.locator('#simulationProjectileElement').selectOption('none');
     await page.locator('#simulationSpecialElement').selectOption('pierce');
@@ -81,6 +94,9 @@ async function main() {
     page.once('dialog', (dialog) => dialog.accept());
     await page.locator('#loadLoadout').click();
     await page.getByText('Loaded "Desktop smoke test".', { exact: true }).waitFor();
+    await openTab('Talent cards');
+    assert.equal(await page.getByLabel('War Fury level', { exact: true }).inputValue(), '2');
+    await openTab('Overview');
     assert.equal(await page.locator('#heroSelect').inputValue(), character);
     assert.equal(await page.getByLabel('Treasure 1 name').inputValue(), '441011');
     assert.equal(await page.getByLabel('Treasure 1 quality').inputValue(), '3');
@@ -90,7 +106,7 @@ async function main() {
     assert.equal(await page.locator('#simulationSpecialElement').inputValue(), 'pierce');
     assert.equal(await page.locator('#simulationProjectileCrit').inputValue(), '25');
     assert.equal(await page.locator('#simulationGuaranteedHit').isChecked(), true);
-    await page.getByText('Sigil nodes', { exact: true }).click();
+    await openTab('Emblems & Sigils');
     assert.equal(await page.getByLabel('Sigil 1 level').inputValue(), '2');
     await page.getByRole('button', { name: /^Sigil 2:/ }).click();
     assert.equal(await page.getByLabel('Sigil 2 level').inputValue(), '1');
@@ -98,13 +114,18 @@ async function main() {
     assert.equal(await page.getByLabel('Statue stat 5 attribute').inputValue(), '2');
     assert.equal(await page.getByLabel('Statue stat 5 quality').inputValue(), '10');
     assert.equal(await page.getByLabel('Statue stat 5 value').inputValue(), '12.5');
+    await openTab('Skins');
     await page.locator('#skinCollectionHero').selectOption(character);
     assert.equal(await page.getByLabel('Savory Tide star level').inputValue(), '5');
     await page.setViewportSize({ width: 390, height: 844 });
-    const dimensions = await page.evaluate(() => ({
-      width: document.documentElement.clientWidth, content: document.documentElement.scrollWidth
-    }));
-    assert.ok(dimensions.content <= dimensions.width, 'Skin controls fit on a narrow screen');
+    for (const tab of await page.getByRole('tab').all()) {
+      await tab.click();
+      const dimensions = await page.evaluate(() => ({
+        width: document.documentElement.clientWidth, content: document.documentElement.scrollWidth
+      }));
+      assert.ok(dimensions.content <= dimensions.width, `${await tab.textContent()} fits on a narrow screen`);
+    }
+    await openTab('Skins');
     await page.getByRole('checkbox', { name: /Savory Tide/ }).uncheck();
     assert.equal(await page.locator('#skinSelect').inputValue(), '', 'Removing an owned skin clears equipped selection');
     await page.locator('#skinCollectionHero').selectOption('100037');
@@ -117,6 +138,7 @@ async function main() {
       delete legacy.loadout.treasures;
       delete legacy.loadout.ownedSkins;
       delete legacy.loadout.statue;
+      delete legacy.loadout.account.talents;
       delete legacy.loadout.slots[0].skinId;
       delete legacy.loadout.slots[0].sigils;
       ['attackType', 'projectileElement', 'specialElement', 'projectileCritBonus', 'guaranteedHit']
@@ -126,16 +148,22 @@ async function main() {
     });
     await page.reload();
     await page.locator('#heroSelect').selectOption('100037');
+    await openTab('Skins');
     await page.locator('#skinSelect').selectOption('45');
+    await openTab('Overview');
     await page.locator('#loadoutSelect').selectOption({ label: 'Legacy smoke test' });
     page.once('dialog', (dialog) => dialog.accept());
     await page.locator('#loadLoadout').click();
     await page.getByText('Loaded "Legacy smoke test".', { exact: true }).waitFor();
+    await openTab('Talent cards');
+    assert.equal(await page.getByLabel('War Fury level', { exact: true }).inputValue(), '0');
+    await openTab('Overview');
     assert.equal(await page.getByLabel('Treasure 1 name').inputValue(), '');
     assert.equal(await page.locator('#skinSelect').inputValue(), '');
     assert.equal(await page.locator('#simulationAttackType').inputValue(), 'normal');
     assert.equal(await page.locator('#simulationProjectileElement').inputValue(), 'hero');
     assert.equal(await page.locator('#simulationGuaranteedHit').isChecked(), false);
+    await openTab('Skins');
     await page.locator('#skinCollectionHero').selectOption('100037');
     assert.equal(await page.getByLabel(/Snowborne Sprite/).isChecked(), false);
     await page.locator('#heroSelect').selectOption('100037');

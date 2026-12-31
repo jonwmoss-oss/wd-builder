@@ -41,15 +41,14 @@ button {
 }
 
 .app-shell {
-  max-width: 1800px;
+  max-width: 1400px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(270px, 0.9fr) minmax(410px, 1.35fr) minmax(320px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 
-.panel,
-.main-panel,
+.app-header,
 .panel-card {
   background: rgba(15, 22, 33, 0.92);
   border: 1px solid var(--border);
@@ -57,20 +56,88 @@ button {
   box-shadow: 0 24px 40px var(--shadow);
 }
 
-.panel {
+.app-header {
   padding: 16px;
-}
-
-.main-panel {
-  padding: 18px;
+  display: grid;
+  gap: 14px;
 }
 
 .character-panel {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.hero-picker {
+  margin-left: auto;
+  flex: 0 1 320px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.hero-picker select {
+  margin-top: 4px;
+}
+
+.hero-picker p {
+  margin: 4px 0 0;
+}
+
+.tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab-bar button {
+  padding: 10px 9px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.sigil-editor:empty {
+  display: none;
+}
+
+.tab-bar button[aria-selected='true'] {
+  border-bottom-color: var(--primary);
+  color: var(--text);
+}
+
+.overview-layout,
+.split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.card-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.card-columns .panel-card {
+  margin-bottom: 0;
+}
+
+details > summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 700;
+}
+
+#damageSimulator details {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .portrait-wrap {
@@ -272,15 +339,6 @@ h3 {
   text-transform: uppercase;
 }
 
-.panel-section {
-  padding: 14px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.panel-section:last-child {
-  border-bottom: none;
-}
-
 .button-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -348,21 +406,14 @@ h3 {
   background: rgba(255, 255, 255, 0.03);
 }
 
-.compact {
-  max-width: 150px;
-}
-
 .panel-card {
   padding: 16px;
   margin-bottom: 18px;
+  min-width: 0;
 }
 
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+#summaryList + button {
+  margin-top: 12px;
 }
 
 .upgrades-grid {
@@ -408,8 +459,9 @@ h3 {
 .emblem-grid,
 .curio-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: 10px;
+  align-items: start;
 }
 
 .skin-filter {
@@ -427,17 +479,13 @@ h3 {
 
 .equipment-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;
-}
-
-.left-panel .skin-grid,
-.right-panel .treasure-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  align-items: start;
 }
 
 .collection-grid {
-  max-height: 420px;
+  max-height: 65vh;
   overflow-y: auto;
   margin-top: 10px;
   align-content: start;
@@ -766,25 +814,29 @@ h3 {
   line-height: 1.6;
 }
 
-@media (max-width: 1200px) {
-  .app-shell {
+.overview-layout .loadout-controls {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+@media (max-width: 1000px) {
+  .overview-layout,
+  .split-layout {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  @media (max-width: 600px) {
-    .equipment-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .loadout-controls {
-      grid-template-columns: minmax(0, 1fr);
-    }
+@media (max-width: 600px) {
+  body {
+    padding: 10px;
   }
 
-  .upgrades-grid,
-  .support-grid,
-  .gear-grid {
-    grid-template-columns: 1fr;
+  .hero-picker {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+
+  .overview-layout .loadout-controls {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

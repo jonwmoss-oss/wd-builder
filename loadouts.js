@@ -12,10 +12,10 @@ function createTeamLoadout(team, builds, activeSlot, treasures = Array(12).fill(
 }
 
 function emptyAccount() {
-  return { collections: {}, animarchs: {}, arrayLevel: 0, stones: {}, deployed: [], equippedStones: [] };
+  return { collections: {}, animarchs: {}, arrayLevel: 0, stones: {}, deployed: [], equippedStones: [], talents: {} };
 }
 
-function isValidAccount(account, data) {
+function isValidAccount(account, data, talents) {
   const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
   const every = (owned, items, valid) => owned && typeof owned === 'object' && !Array.isArray(owned) &&
     Object.entries(owned).every(([id, selection]) => {
@@ -37,7 +37,10 @@ function isValidAccount(account, data) {
         selection.skills.every((level, index) => level === null ||
           integer(level, 1, item.skillStars[index].length))))) &&
     every(account.stones, data.stones, (level, item) => integer(level, 1, item.levels.length)) &&
-    picked(account.deployed, account.animarchs, 3) && picked(account.equippedStones, account.stones, 4));
+    picked(account.deployed, account.animarchs, 3) && picked(account.equippedStones, account.stones, 4) &&
+    (account.talents === undefined ||
+      (Array.isArray(talents) && every(account.talents, talents,
+        (level, item) => integer(level, 1, item.maxLevel)))));
 }
 
 function isValidTeamLoadout(loadout, catalog) {
@@ -75,7 +78,7 @@ function isValidTeamLoadout(loadout, catalog) {
         })) return false;
   }
   if (loadout.account !== undefined && loadout.account !== null &&
-      !isValidAccount(loadout.account, catalog.accountData)) return false;
+      !isValidAccount(loadout.account, catalog.accountData, catalog.talentData)) return false;
   const seen = new Set();
   return loadout.slots.every((build) => {
     if (build === null) return true;

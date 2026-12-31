@@ -1,6 +1,6 @@
 {
   "name": "wittle-defender-build-simulator",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Offline team planner and damage estimator",
   "main": "desktop/main.js",
@@ -40,7 +40,8 @@
       "skin-data.js",
       "sigil-statue-data.js",
       "account-data.js",
-      "account-ui.js"
+      "account-ui.js",
+      "talent-data.js"
     ],
     "mac": {
       "identity": "-",

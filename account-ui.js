@@ -188,6 +188,27 @@ function renderCollections() {
     accountAttributeTotals({ collections: account.collections }, accountData));
 }
 
+function renderTalents() {
+  const grid = document.getElementById('talentGrid');
+  grid.innerHTML = '';
+  talentData.forEach((item) => {
+    const level = account.talents[item.id] || 0;
+    const card = document.createElement('div');
+    card.className = 'slot-card';
+    const title = document.createElement('h3');
+    title.textContent = item.name;
+    const effect = document.createElement('small');
+    const description = item.description.replace('{0}', String((level || 1) * item.displayStep));
+    effect.textContent = level ? description : `Locked · Level 1: ${description}`;
+    card.append(title, accountNumber(`${item.name} level`, level, 0, item.maxLevel, (value) => {
+      if (value) account.talents[item.id] = value;
+      else delete account.talents[item.id];
+    }), effect);
+    grid.appendChild(card);
+  });
+  renderAttributeSummary('talentStatsSummary', talentAttributeTotals(account.talents, talentData));
+}
+
 function bindAccountEditors() {
   document.getElementById('collectionSearch').addEventListener('input', renderCollections);
   document.getElementById('collectionFilter').addEventListener('change', renderCollections);

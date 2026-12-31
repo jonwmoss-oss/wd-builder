@@ -36,7 +36,7 @@ assertEqual(array.get(2), 10, 'Mana Stone level stats');
 const catalog = {
   gear: new Map(), refinements: new Map(), curios: new Map(), curioSkills: new Map(),
   runes: new Map(), runeStats: new Map(), runeSets: new Map(), emblems: new Map(),
-  progression: progressionData, accountData, treasures: new Map(), statueLevels: []
+  progression: progressionData, accountData, talentData, treasures: new Map(), statueLevels: []
 };
 const team = [{ hero: gameData.characters[0], build: {
   characterId: gameData.characters[0].id, characterLevel: 1, characterLevelIndex: 0,
@@ -48,12 +48,31 @@ const scenario = { mode: 'single', targetKind: 'boss', defence: 0, critResistanc
 const estimate = (account) => estimateTeamDamage(team, catalog, scenario, [], {}, null, account).results[0];
 assert(estimate({ arrayLevel: 200 }).attack > estimate(null).attack, 'Account stats reach hero estimates');
 
+const talentStats = talentAttributeTotals({ 1: 2, 14: 1, 18: 4, 5: 1 }, talentData);
+assertEqual(talentStats.get(1), 72, 'Talent levels replace earlier levels and different cards stack');
+assertEqual(talentStats.get(2), 2000, 'Percentage talent uses table units');
+assertEqual(talentStats.size, 2, 'Non-attribute card does not invent a stat');
+const withTalents = { ...emptyAccount(), talents: { 1: 2, 18: 4 } };
+assert(estimate(withTalents).attack > estimate(emptyAccount()).attack, 'Talent bonuses reach hero estimates');
+const secondHero = gameData.characters[1];
+const twoHeroes = [...team, { hero: secondHero, build: { ...team[0].build, characterId: secondHero.id } }];
+const teamEstimate = (account) => estimateTeamDamage(twoHeroes, catalog, scenario, [], {}, null, account).results;
+assert(teamEstimate(withTalents).every((result, index) => result.attack > teamEstimate(emptyAccount())[index].attack),
+  'Talent bonuses apply to every team member');
+
 const loadoutCatalog = { ...catalog, characters: new Set(), statueAttributes: [] };
 const saved = (account) => isValidTeamLoadout(
   { ...createTeamLoadout(Array(5).fill(null), new Map(), 0), account }, loadoutCatalog);
 assert(saved({ collections: owned(10), animarchs, arrayLevel: 200, stones: { 36001: 60 } }), 'Account saves');
 assert(!saved({ ...emptyAccount(), animarchs: { 33001: { star: 1, level: 11 } } }), 'Star level limit');
 assert(!saved({ ...emptyAccount(), collections: { 630001: { star: 0, level: 0, stacks: 31 } } }), 'Stack cap');
+assert(saved(withTalents), 'Talent card levels are saved');
+assert(!saved({ ...emptyAccount(), talents: { 1: 26 } }), 'Talent maximum is enforced');
+assert(!saved({ ...emptyAccount(), talents: { 999: 1 } }), 'Unknown talent is rejected');
+assert(!saved({ ...emptyAccount(), talents: { 1: 0 } }), 'Locked talents are omitted');
+const oldAccount = emptyAccount();
+delete oldAccount.talents;
+assert(saved(oldAccount), 'Older account loadouts without talents remain valid');
 const legacy = createTeamLoadout(Array(5).fill(null), new Map(), 0);
 delete legacy.account;
 assert(isValidTeamLoadout(legacy, loadoutCatalog), 'Older loadouts stay valid');
@@ -87,6 +106,9 @@ assertEqual(battle(deploy, { duration: 5 }).animarchs.length, 0, 'Not released b
 const skilled = { ...deploy, deployed: [33001], animarchs: { 33001: { star: 1, level: 1, skills: [3] } } };
 const base = battle({ ...skilled, animarchs: { 33001: { star: 1, level: 1 } } }).animarchs[0].dps;
 assert(Math.abs(battle(skilled).animarchs[0].dps / base - 1.2) < 0.01, 'Skill level is capped by star');
+const fastAnimarch = { ...skilled, animarchs: { 33001: { star: 10, level: 1 } } };
+assert(battle({ ...fastAnimarch, talents: { 22: 5 } }).animarchs[0].dps > battle(fastAnimarch).animarchs[0].dps,
+  'Quick Cast affects Animarch cast timing');
 
 // The Infernal Demon's aura buffs heroes while it is deployed.
 const aura = { ...emptyAccount(), deployed: [33002], animarchs: { 33002: { star: 3, level: 1 } } };

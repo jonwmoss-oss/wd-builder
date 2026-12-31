@@ -10,6 +10,12 @@ python3 -m http.server 8000
 
 Open http://localhost:8000.
 
+## Using the planner
+
+The team slots and character picker stay at the top. **Overview** shows the damage simulation and saved teams; the other tabs edit the selected character's build (Hero, Gear, Runes, Emblems & Sigils) and account-wide bonuses (Treasures, Animarchs, Collections, Talent cards, Statue & Array). The Skins tab covers both.
+
+Enter current Talent card levels (0 means locked). Their team ATK, ATK%, CRIT and CRIT DMG bonuses are included in damage estimates. Skill CD SPD can affect Animarch cast timing, but hero hit rates remain manual. Other card stats are listed but do not affect this model; revival, reroll and EXP effects are not simulated. Card levels are saved with team loadouts.
+
 ## Desktop builds
 
 Download installers from the
@@ -61,7 +67,7 @@ The IPA contains weapon progression for 31 of the 47 playable characters; the pl
 
 Select one of five slots and choose a character; select Empty to remove one. A character can appear only once. Each character's build is kept independently when switching slots, removing or reselecting a character, for the current browser session. Random build changes only the selected character's build. Refreshing the page resets the unsaved team and builds.
 
-Save named team loadouts to this browser's local storage and load or delete them later. A loadout includes the five slots, selected slot, character builds (including Sigils), team treasures, Statue preset, skin collection, Collections, Animarchs, Array and per-character simulation assumptions; shared scenario settings are not saved. Saving under an existing name replaces it. Loading replaces the current team, treasures, Statue, skin collection, Collections, Animarchs, Array and the builds for its characters, while builds for characters outside the loaded team remain available until refresh. Equipped skins on retained builds are cleared if they are not in the loaded collection. Older loadouts without treasures, skins, Sigils, a Statue or account progress load with those features empty. Loadouts are local to the browser and device and can be lost when browser storage is cleared.
+Save named team loadouts to this browser's local storage and load or delete them later. A loadout includes the five slots, selected slot, character builds (including Sigils), team treasures, Statue preset, skin collection, Collections, Animarchs, Array, Talent cards and per-character simulation assumptions; shared scenario settings are not saved. Saving under an existing name replaces it. Loading replaces the current team, treasures, Statue, skin collection, Collections, Animarchs, Array, Talent cards and the builds for its characters, while builds for characters outside the loaded team remain available until refresh. Equipped skins on retained builds are cleared if they are not in the loaded collection. Older loadouts without treasures, skins, Sigils, a Statue or account progress load with those features empty. Loadouts are local to the browser and device and can be lost when browser storage is cleared.
 
 Character-link names, descriptions and requirements come from the 2.0.5 tables. Links are unlocked when their required characters are present, as in the game's formation logic; other mode-specific restrictions are not modeled.
 

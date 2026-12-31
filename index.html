@@ -4,430 +4,468 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Wittle Defender Build Simulator</title>
-    <link rel="stylesheet" href="style.css?v=8" />
+    <link rel="stylesheet" href="style.css?v=10" />
   </head>
   <body>
     <div class="app-shell">
-      <aside class="panel left-panel">
+      <header class="app-header">
         <div class="character-panel">
           <div class="portrait-wrap">
             <div class="portrait" id="heroPortrait">S</div>
           </div>
           <div class="hero-copy">
-            <p class="eyebrow">Enhancement build</p>
+            <p class="eyebrow">Wittle Defender planner</p>
             <h1 id="heroName">Starlight Weaver</h1>
-            <div class="hero-meta">Wittle Defender planner</div>
+          </div>
+          <div class="hero-picker">
+            <label for="heroSelect">Character in selected slot</label>
+            <select id="heroSelect" class="catalog-select"></select>
+            <p id="heroDetails" class="catalog-details" aria-live="polite"></p>
+          </div>
+        </div>
+        <div id="teamGrid" class="team-grid" aria-label="Team slots"></div>
+      </header>
+
+      <nav class="tab-bar" role="tablist" aria-label="Planner sections">
+        <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview">Overview</button>
+        <button type="button" role="tab" id="tab-hero" aria-controls="panel-hero">Hero</button>
+        <button type="button" role="tab" id="tab-gear" aria-controls="panel-gear">Gear</button>
+        <button type="button" role="tab" id="tab-runes" aria-controls="panel-runes">Runes</button>
+        <button type="button" role="tab" id="tab-emblems" aria-controls="panel-emblems">Emblems &amp; Sigils</button>
+        <button type="button" role="tab" id="tab-skins" aria-controls="panel-skins">Skins</button>
+        <button type="button" role="tab" id="tab-treasures" aria-controls="panel-treasures">Treasures</button>
+        <button type="button" role="tab" id="tab-animarchs" aria-controls="panel-animarchs">Animarchs</button>
+        <button type="button" role="tab" id="tab-collections" aria-controls="panel-collections">Collections</button>
+        <button type="button" role="tab" id="tab-talents" aria-controls="panel-talents">Talent cards</button>
+        <button type="button" role="tab" id="tab-statue" aria-controls="panel-statue">Statue &amp; Array</button>
+      </nav>
+
+      <main>
+        <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" class="tab-panel overview-layout">
+          <section class="panel-card" id="damageSimulator">
+            <h2>Damage simulation</h2>
+            <p class="catalog-details">A scenario estimate, not a full battle simulation.</p>
+            <div class="simulation-settings">
+              <label>Scenario
+                <select id="simulationMode">
+                  <option value="single">Single-target PvE</option>
+                  <option value="waves">PvE waves (identical targets)</option>
+                  <option value="pvp">PvP target estimate</option>
+                </select>
+              </label>
+              <label>Duration (seconds)
+                <input id="simulationDuration" type="number" min="1" max="3600" step="1" value="60" />
+              </label>
+              <label>Target defense
+                <input id="simulationDefence" type="number" min="0" max="1000000000" step="1" value="100" />
+              </label>
+              <label>Target health (each)
+                <input id="simulationHealth" type="number" min="1" max="1000000000000" step="1" value="100000" />
+              </label>
+              <label id="simulationTargetsLabel" hidden>Identical enemies in wave
+                <input id="simulationTargets" type="number" min="1" max="100" step="1" value="5" />
+              </label>
+              <label id="simulationPvpTargetsLabel" hidden>Identical opponents
+                <input id="simulationPvpTargets" type="number" min="1" max="5" step="1" value="1" />
+              </label>
+              <label id="simulationPvpLabel" hidden>PvP damage multiplier (assumed)
+                <input id="simulationPvpMultiplier" type="number" min="0" max="100" step="0.01" value="1" />
+              </label>
+            </div>
+            <div id="teamDamageResults" aria-live="polite"></div>
+
+            <details>
+              <summary>More scenario settings</summary>
+              <div class="simulation-settings">
+                <label>Target crit resistance (rating)
+                  <input id="simulationCritResistance" type="number" min="0" max="1000000000" step="1" value="100" />
+                </label>
+                <label>Target crit rate resistance (%)
+                  <input id="simulationCritRateResistance" type="number" min="0" max="100000" step="0.01" value="0" />
+                </label>
+                <label>Target crit damage reduction (%)
+                  <input id="simulationCritDamageReduction" type="number" min="0" max="100000" step="0.01" value="0" />
+                </label>
+                <label>Target crit damage resistance (%)
+                  <input id="simulationCritDamageResistance" type="number" min="0" max="100000" step="0.01" value="0" />
+                </label>
+                <label>Manual team damage bonus (%)
+                  <input id="simulationTeamBonus" type="number" min="-100" max="10000" step="1" value="0" />
+                </label>
+                <label>Emblem skill battle mode
+                  <select id="simulationEmblemMode">
+                    <option value="auto">Automatic: Main Level / Cross Arena</option>
+                    <option value="1">Main Level and other unrestricted modes</option>
+                    <option value="12">Cross Arena</option>
+                    <option value="13">Sparring</option>
+                    <option value="17">Guild War</option>
+                    <option value="18">Crusade</option>
+                    <option value="19">Kungfu</option>
+                    <option value="24">Trade Ship</option>
+                  </select>
+                </label>
+                <label>Shielded target hit uptime (%)
+                  <input id="simulationShieldUptime" type="number" min="0" max="100" step="0.1" value="0" />
+                </label>
+                <label>Season collection skills
+                  <select id="simulationSeason">
+                    <option value="0">Off (not a season battle)</option>
+                    <option value="2000000">Season 1</option>
+                    <option value="2000010">Season 2</option>
+                    <option value="2000020">Season 3</option>
+                  </select>
+                </label>
+                <label>Array active uptime (%)
+                  <input id="simulationArrayActiveUptime" type="number" min="0" max="100" step="0.1" value="0" />
+                </label>
+                <label>Sync Prism buff uptime (%)
+                  <input id="simulationExFullUptime" type="number" min="0" max="100" step="0.1" value="0" />
+                </label>
+              </div>
+            </details>
+
+            <details data-build-editor data-simulation-character>
+              <summary>Assumptions for the selected character</summary>
+              <p class="catalog-details">Defaults assume one 100%-ATK normal hit per second against one target; replace them with observed values. Hit rate is not adjusted automatically for attack speed or cooldown effects. Extra ATK is added before equipment percentage bonuses.</p>
+              <p class="catalog-details">Buff uptime is the percentage of the encounter that the selected character's triggered effect is active, not its trigger chance. Set it to zero if unknown. Buffs are averaged before damage calculation; overlapping effects, caps and defense make this an approximation. Duplicate buff groups use the highest uptime-weighted bonus.</p>
+              <div class="simulation-settings">
+                <label>Damage coefficient (% of ATK)
+                  <input id="simulationCoefficient" type="number" min="0" max="100000" step="1" value="100" />
+                </label>
+                <label>Hits per second
+                  <input id="simulationHits" type="number" min="0" max="1000" step="0.01" value="1" />
+                </label>
+                <label>Average targets hit
+                  <input id="simulationTargetsPerHit" type="number" min="0" max="100" step="0.1" value="1" />
+                </label>
+                <label>Extra flat ATK (manual)
+                  <input id="simulationExtraAttack" type="number" min="0" max="1000000000" step="1" value="0" />
+                </label>
+                <label>Projectile type
+                  <select id="simulationAttackType">
+                    <option value="normal">Non-EX-Weapon</option>
+                    <option value="weapon">EX-Weapon</option>
+                  </select>
+                </label>
+                <label>Projectile element
+                  <select id="simulationProjectileElement">
+                    <option value="hero">Character element (assumed)</option>
+                    <option value="none">None</option>
+                    <option value="Ice">Ice</option>
+                    <option value="Fire">Fire</option>
+                    <option value="Electro">Electro</option>
+                    <option value="Arcane">Arcane</option>
+                    <option value="Wind">Wind</option>
+                    <option value="Xenoscape">Xenoscape</option>
+                  </select>
+                </label>
+                <label>Special projectile type
+                  <select id="simulationSpecialElement">
+                    <option value="none">None</option>
+                    <option value="pierce">Pierce</option>
+                    <option value="explosion">Explosion</option>
+                    <option value="ricochet">Ricochet</option>
+                  </select>
+                </label>
+                <label>Projectile crit bonus (%)
+                  <input id="simulationProjectileCrit" type="number" min="-100" max="100" step="0.01" value="0" />
+                </label>
+                <label>Guaranteed hit
+                  <input id="simulationGuaranteedHit" type="checkbox" />
+                </label>
+                <label>Main skill curio buff uptime (%)
+                  <input id="simulationMainUptime" type="number" min="0" max="100" step="0.1" value="0" />
+                </label>
+                <label>EX-Weapon curio buff uptime (%)
+                  <input id="simulationWeaponUptime" type="number" min="0" max="100" step="0.1" value="0" />
+                </label>
+                <label>Ally-healed curio buff uptime (%)
+                  <input id="simulationHealUptime" type="number" min="0" max="100" step="0.1" value="0" />
+                </label>
+                <label>Zephyr Grace dodge buff uptime (%)
+                  <input id="simulationDodgeUptime" type="number" min="0" max="100" step="0.1" value="0" />
+                </label>
+                <label>Crazy Mask average hero-kill stacks
+                  <input id="simulationEmblemStacks" type="number" min="0" max="99" step="0.1" value="0" />
+                </label>
+                <label>EX-Weapon cast interval (seconds; 0 = none)
+                  <input id="simulationExCastInterval" type="number" min="0" max="3600" step="0.1" value="0" />
+                </label>
+              </div>
+            </details>
+
+            <details>
+              <summary>Advanced target attributes</summary>
+              <p class="catalog-details">Enter the target's current battle attributes. Resistances and reductions may be negative. These assumptions are shared by all targets and are not saved with loadouts.</p>
+              <div class="simulation-settings">
+                <label>Target type
+                  <select id="simulationTargetKind">
+                    <option value="generic">Other / player</option>
+                    <option value="boss">Boss</option>
+                    <option value="monster">Elite or minion</option>
+                  </select>
+                </label>
+                <label>Element resistance (%)
+                  <input id="simulationElementResistance" type="number" min="-10000" max="10000" step="0.01" value="0" />
+                </label>
+                <label>Attacker class resistance (%)
+                  <input id="simulationClassResistance" type="number" min="-10000" max="10000" step="0.01" value="0" />
+                </label>
+                <label>Special projectile resistance (%)
+                  <input id="simulationSpecialResistance" type="number" min="-10000" max="10000" step="0.01" value="0" />
+                </label>
+                <label>Damage reduction (%)
+                  <input id="simulationDamageReduction" type="number" min="-10000" max="10000" step="0.01" value="0" />
+                </label>
+                <label>Level damage reduction (%)
+                  <input id="simulationLevelDamageReduction" type="number" min="-10000" max="10000" step="0.01" value="0" />
+                </label>
+                <label>Final damage reduction (%)
+                  <input id="simulationFinalDamageReduction" type="number" min="-10000" max="10000" step="0.01" value="0" />
+                </label>
+                <label>Enemy damage divisor
+                  <input id="simulationDamageDivisor" type="number" min="1" max="1000000" step="1" value="1" />
+                </label>
+                <label>Evasion rating
+                  <input id="simulationEvasion" type="number" min="0" max="1000000000" step="1" value="0" />
+                </label>
+                <label>Evasion chance (%)
+                  <input id="simulationEvasionChance" type="number" min="-10000" max="10000" step="0.01" value="0" />
+                </label>
+                <label>Extra evasion chance (%)
+                  <input id="simulationExtraEvasion" type="number" min="-10000" max="10000" step="0.01" value="0" />
+                </label>
+              </div>
+            </details>
+          </section>
+
+          <div>
+            <section class="panel-card">
+              <h2>Saved teams</h2>
+              <div class="loadout-controls">
+                <label>Loadout name
+                  <input id="loadoutName" type="text" maxlength="80" placeholder="Name this team" />
+                </label>
+                <button id="saveLoadout" class="secondary-btn" type="button">Save team</button>
+                <label>Saved loadouts
+                  <select id="loadoutSelect"></select>
+                </label>
+                <div class="loadout-actions">
+                  <button id="loadLoadout" class="secondary-btn" type="button">Load</button>
+                  <button id="deleteLoadout" class="secondary-btn" type="button">Delete</button>
+                </div>
+              </div>
+              <p id="loadoutStatus" class="catalog-details" role="status" aria-live="polite"></p>
+              <p class="catalog-details">Saved on this device. Saving an existing name replaces it. Loading replaces the team and its builds; scenario settings stay unchanged.</p>
+            </section>
+            <section class="panel-card">
+              <h2>Character links</h2>
+              <p class="catalog-details">Zephyr Grace can be estimated using dodge-buff uptime; other link effects are not simulated.</p>
+              <div id="teamLinks" class="team-links"></div>
+            </section>
+            <section class="panel-card">
+              <details>
+                <summary>About these estimates</summary>
+                <p class="catalog-details">Includes selected passive and uptime-estimated effects. Other triggered effects, summons, skill rotations and PvP rules are not simulated. Uptime averages and manually entered projectile assumptions remain estimates. Builds are retained per character until the page is refreshed.</p>
+                <div id="notesPanel" class="notes-box"></div>
+              </details>
+            </section>
           </div>
         </div>
 
-        <section class="panel-section">
-          <label for="heroSelect"><h2>Character</h2></label>
-          <select id="heroSelect" class="catalog-select"></select>
-          <p id="heroDetails" class="catalog-details" aria-live="polite"></p>
-        </section>
-
-        <section class="panel-section" data-build-editor>
-          <label for="skinSelect"><h2>Equipped skin</h2></label>
-          <select id="skinSelect" class="catalog-select"></select>
-          <p class="catalog-details">Selecting a skin also marks it as unlocked. Manage unlocked skins and stars in Skin collection.</p>
-        </section>
-
-        <section class="panel-section" data-build-editor>
-          <label for="characterLevelInput"><h2>Character level</h2></label>
-          <input id="characterLevelInput" class="catalog-select" type="number" min="1" max="200" step="1" value="1" />
-        </section>
-
-        <section class="panel-section" data-build-editor>
-          <label for="characterStarSelect"><h2>Character star</h2></label>
-          <select id="characterStarSelect" class="catalog-select"></select>
-          <p class="catalog-details">Current star attributes and unlocked effects. Verified attribute bonuses are combined.</p>
-          <ul id="characterModifiers" class="progression-list"></ul>
-        </section>
-
-        <section class="panel-section" data-build-editor>
-          <label for="weaponUpgradeInput"><h2>Weapon upgrade</h2></label>
-          <p id="weaponName" class="catalog-details"></p>
-          <input id="weaponUpgradeInput" class="catalog-select" type="number" min="0" max="100" step="1" value="42" aria-label="Weapon upgrade level" />
-          <p class="catalog-details">Level 0 is inactive. Effects are grouped where possible; stacking of some skill descriptions is not verified.</p>
-          <ul id="weaponUpgradeModifiers" class="progression-list"></ul>
-        </section>
-
-        <section class="panel-section" data-build-editor>
-          <label for="weaponStarSelect"><h2>Weapon star-up</h2></label>
-          <select id="weaponStarSelect" class="catalog-select"></select>
-          <ul id="weaponStarModifiers" class="progression-list"></ul>
-          <p class="catalog-details">Progression prerequisites are not enforced. Passive progression attributes affect normal-hit estimates; triggered skill effects do not.</p>
-        </section>
-
-        <section class="panel-section" data-build-editor>
-          <h2>Runes</h2>
-          <p class="catalog-details">Enter observed substats in displayed units. Slot limits are enforced, but exact rolls are not.</p>
-          <div id="runeGrid" class="rune-grid"></div>
-          <h3 class="team-links-heading">Rune stats</h3>
-          <p class="catalog-details">Main and substats, plus active set passive attributes.</p>
-          <ul id="runeStatsSummary" class="progression-list"></ul>
-          <h3 class="team-links-heading">Active set bonuses</h3>
-          <ul id="activeRuneBonuses" class="progression-list"></ul>
-          <h3 class="team-links-heading">Inactive set bonuses</h3>
-          <ul id="inactiveRuneBonuses" class="progression-list"></ul>
-          <h3 class="team-links-heading">Seasonal set bonuses</h3>
-          <ul id="seasonRuneBonuses" class="progression-list"></ul>
-          <p class="catalog-details">Active means the set requirement is met; conditional effects still require their conditions. Seasonal and triggered set effects are not simulated.</p>
-        </section>
-        <section class="panel-section">
-          <h2>Skin collection</h2>
-          <p class="catalog-details">Unlocked skins grant shared stats even when their hero or skin is not deployed. Their unlock and star skills apply when that hero is deployed; some skills additionally require the skin to be equipped.</p>
-          <label class="skin-filter">Character
-            <select id="skinCollectionHero" class="catalog-select"></select>
-          </label>
-          <div id="skinCollectionGrid" class="skin-grid"></div>
-          <h3 class="team-links-heading">Shared unlocked skin stats</h3>
-          <ul id="skinStatsSummary" class="progression-list"></ul>
-          <p class="catalog-details">Direct skill attributes are included when applicable. Triggered skills, skill upgrades and other non-attribute effects are not simulated.</p>
-        </section>
-      </aside>
-
-      <main class="main-panel">
-        <section class="panel-card">
-          <div class="card-header">
-            <h2>Team planner</h2>
+        <div role="tabpanel" id="panel-hero" aria-labelledby="tab-hero" class="tab-panel" hidden>
+          <p class="panel-card empty-slot">Add a character to the selected slot to edit its build.</p>
+          <div class="card-columns" data-build-editor>
+            <section class="panel-card">
+              <h2>Build summary</h2>
+              <div id="summaryList" class="summary-list"></div>
+              <button id="randomizeBtn" class="secondary-btn" type="button">Random build</button>
+            </section>
+            <section class="panel-card">
+              <label for="characterLevelInput"><h2>Character level</h2></label>
+              <input id="characterLevelInput" class="catalog-select" type="number" min="1" max="200" step="1" value="1" />
+              <label for="characterStarSelect"><h2 class="team-links-heading">Character star</h2></label>
+              <select id="characterStarSelect" class="catalog-select"></select>
+              <p class="catalog-details">Current star attributes and unlocked effects. Verified attribute bonuses are combined.</p>
+              <ul id="characterModifiers" class="progression-list"></ul>
+            </section>
+            <section class="panel-card">
+              <label for="weaponUpgradeInput"><h2>Weapon upgrade</h2></label>
+              <p id="weaponName" class="catalog-details"></p>
+              <input id="weaponUpgradeInput" class="catalog-select" type="number" min="0" max="100" step="1" value="42" aria-label="Weapon upgrade level" />
+              <p class="catalog-details">Level 0 is inactive. Effects are grouped where possible; stacking of some skill descriptions is not verified.</p>
+              <ul id="weaponUpgradeModifiers" class="progression-list"></ul>
+            </section>
+            <section class="panel-card">
+              <label for="weaponStarSelect"><h2>Weapon star-up</h2></label>
+              <select id="weaponStarSelect" class="catalog-select"></select>
+              <ul id="weaponStarModifiers" class="progression-list"></ul>
+              <p class="catalog-details">Progression prerequisites are not enforced. Passive progression attributes affect normal-hit estimates; triggered skill effects do not.</p>
+            </section>
           </div>
-          <p class="catalog-details">Choose a slot, then use the Character selector. Characters cannot appear twice. Builds are retained per character until the page is refreshed.</p>
-          <div id="teamGrid" class="team-grid" aria-label="Team slots"></div>
-          <h3 class="team-links-heading">Saved team loadouts</h3>
-          <p class="catalog-details">Saved in this browser on this device. Saving an existing name replaces it. Loading replaces the current team, treasures, Statue, skin collection and its character builds; scenario settings stay unchanged.</p>
-          <div class="loadout-controls">
-            <label>Loadout name
-              <input id="loadoutName" type="text" maxlength="80" placeholder="Name this team" />
-            </label>
-            <button id="saveLoadout" class="secondary-btn" type="button">Save team</button>
-            <label>Saved loadouts
-              <select id="loadoutSelect"></select>
-            </label>
-            <div class="loadout-actions">
-              <button id="loadLoadout" class="secondary-btn" type="button">Load</button>
-              <button id="deleteLoadout" class="secondary-btn" type="button">Delete</button>
-            </div>
+        </div>
+
+        <div role="tabpanel" id="panel-gear" aria-labelledby="tab-gear" class="tab-panel" hidden>
+          <p class="panel-card empty-slot">Add a character to the selected slot to edit its build.</p>
+          <section class="panel-card" data-build-editor>
+            <h2>Gear</h2>
+            <p class="catalog-details">Choose an item, its level, and its purification stats. Changing the item resets purification stats; upgrade requirements are not enforced.</p>
+            <div id="gearSlotGrid" class="equipment-grid"></div>
+          </section>
+          <section class="panel-card" data-build-editor>
+            <h2>Curios</h2>
+            <p class="catalog-details">Choose a curio and up to two skills from its quality-specific pool. Changing the curio resets its skills. Damage-related timed buffs use the selected character's uptime assumptions on the Overview tab.</p>
+            <div id="curioGrid" class="equipment-grid"></div>
+          </section>
+        </div>
+
+        <div role="tabpanel" id="panel-runes" aria-labelledby="tab-runes" class="tab-panel" hidden>
+          <p class="panel-card empty-slot">Add a character to the selected slot to edit its build.</p>
+          <div class="split-layout" data-build-editor>
+            <section class="panel-card">
+              <h2>Runes</h2>
+              <p class="catalog-details">Enter observed substats in displayed units. Slot limits are enforced, but exact rolls are not.</p>
+              <div id="runeGrid" class="rune-grid"></div>
+            </section>
+            <section class="panel-card">
+              <h2>Rune stats</h2>
+              <p class="catalog-details">Main and substats, plus active set passive attributes.</p>
+              <ul id="runeStatsSummary" class="progression-list"></ul>
+              <h3 class="team-links-heading">Active set bonuses</h3>
+              <ul id="activeRuneBonuses" class="progression-list"></ul>
+              <h3 class="team-links-heading">Inactive set bonuses</h3>
+              <ul id="inactiveRuneBonuses" class="progression-list"></ul>
+              <h3 class="team-links-heading">Seasonal set bonuses</h3>
+              <ul id="seasonRuneBonuses" class="progression-list"></ul>
+              <p class="catalog-details">Active means the set requirement is met; conditional effects still require their conditions. Seasonal and triggered set effects are not simulated.</p>
+            </section>
           </div>
-          <p id="loadoutStatus" class="catalog-details" role="status" aria-live="polite"></p>
-          <h3 class="team-links-heading">Character links</h3>
-          <p class="catalog-details">Links follow the game's character requirements. Zephyr Grace can be estimated using dodge-buff uptime; other link effects are not simulated.</p>
-          <div id="teamLinks" class="team-links"></div>
-        </section>
-        <section class="panel-card" id="damageSimulator">
-          <div class="card-header">
-            <h2>Damage simulation</h2>
+        </div>
+
+        <div role="tabpanel" id="panel-emblems" aria-labelledby="tab-emblems" class="tab-panel" hidden>
+          <p class="panel-card empty-slot">Add a character to the selected slot to edit its build.</p>
+          <div class="split-layout" data-build-editor>
+            <section class="panel-card">
+              <h2>Emblems</h2>
+              <div id="emblemGrid" class="emblem-grid"></div>
+              <h3 class="team-links-heading">Emblem base stats</h3>
+              <p class="catalog-details">Combined base attributes; individual skill effects are shown on each emblem and are not included in this list.</p>
+              <ul id="emblemStatsSummary" class="progression-list"></ul>
+            </section>
+            <section class="panel-card">
+              <h2>Hero Sigils</h2>
+              <p class="catalog-details">Select a node in the tree, then choose its level. Direct stats are included in estimates; triggered skills are shown but not simulated. Unlock prerequisites are not enforced.</p>
+              <div class="sigil-tree-scroll" role="region" aria-label="Sigil tree" tabindex="0">
+                <div id="sigilGrid" class="sigil-tree"></div>
+              </div>
+              <div id="sigilEditor" class="sigil-editor"></div>
+              <h3 class="team-links-heading">Sigil stats</h3>
+              <ul id="sigilStatsSummary" class="progression-list"></ul>
+            </section>
           </div>
-          <p class="catalog-details">Manual-projectile scenario estimate, not a full battle simulation. Enter each character's assumed damage coefficient, hit rate and supported buff uptimes below. Skill rotations and combat AI are not simulated automatically.</p>
-          <div class="simulation-settings">
-            <label>Scenario
-              <select id="simulationMode">
-                <option value="single">Single-target PvE</option>
-                <option value="waves">PvE waves (identical targets)</option>
-                <option value="pvp">PvP target estimate</option>
-              </select>
+        </div>
+
+        <div role="tabpanel" id="panel-skins" aria-labelledby="tab-skins" class="tab-panel" hidden>
+          <section class="panel-card" data-build-editor>
+            <label for="skinSelect"><h2>Equipped skin</h2></label>
+            <select id="skinSelect" class="catalog-select"></select>
+            <p class="catalog-details">Applies to the selected character. Selecting a skin also marks it as unlocked.</p>
+          </section>
+          <section class="panel-card">
+            <h2>Skin collection</h2>
+            <p class="catalog-details">Unlocked skins grant shared stats even when their hero or skin is not deployed. Their unlock and star skills apply when that hero is deployed; some skills additionally require the skin to be equipped.</p>
+            <label class="skin-filter">Character
+              <select id="skinCollectionHero" class="catalog-select"></select>
             </label>
-            <label>Duration (seconds)
-              <input id="simulationDuration" type="number" min="1" max="3600" step="1" value="60" />
-            </label>
-            <label>Target defense
-              <input id="simulationDefence" type="number" min="0" max="1000000000" step="1" value="100" />
-            </label>
-            <label>Target health (each)
-              <input id="simulationHealth" type="number" min="1" max="1000000000000" step="1" value="100000" />
-            </label>
-            <label>Target crit resistance (rating)
-              <input id="simulationCritResistance" type="number" min="0" max="1000000000" step="1" value="100" />
-            </label>
-            <label>Target crit rate resistance (%)
-              <input id="simulationCritRateResistance" type="number" min="0" max="100000" step="0.01" value="0" />
-            </label>
-            <label>Target crit damage reduction (%)
-              <input id="simulationCritDamageReduction" type="number" min="0" max="100000" step="0.01" value="0" />
-            </label>
-            <label>Target crit damage resistance (%)
-              <input id="simulationCritDamageResistance" type="number" min="0" max="100000" step="0.01" value="0" />
-            </label>
-            <label id="simulationTargetsLabel" hidden>Identical enemies in wave
-              <input id="simulationTargets" type="number" min="1" max="100" step="1" value="5" />
-            </label>
-            <label id="simulationPvpTargetsLabel" hidden>Identical opponents
-              <input id="simulationPvpTargets" type="number" min="1" max="5" step="1" value="1" />
-            </label>
-            <label id="simulationPvpLabel" hidden>PvP damage multiplier (assumed)
-              <input id="simulationPvpMultiplier" type="number" min="0" max="100" step="0.01" value="1" />
-            </label>
-            <label>Manual team damage bonus (%)
-              <input id="simulationTeamBonus" type="number" min="-100" max="10000" step="1" value="0" />
-            </label>
-            <label>Emblem skill battle mode
-              <select id="simulationEmblemMode">
-                <option value="auto">Automatic: Main Level / Cross Arena</option>
-                <option value="1">Main Level and other unrestricted modes</option>
-                <option value="12">Cross Arena</option>
-                <option value="13">Sparring</option>
-                <option value="17">Guild War</option>
-                <option value="18">Crusade</option>
-                <option value="19">Kungfu</option>
-                <option value="24">Trade Ship</option>
-              </select>
-            </label>
-            <label>Shielded target hit uptime (%)
-              <input id="simulationShieldUptime" type="number" min="0" max="100" step="0.1" value="0" />
-            </label>
-            <label>Season collection skills
-              <select id="simulationSeason">
-                <option value="0">Off (not a season battle)</option>
-                <option value="2000000">Season 1</option>
-                <option value="2000010">Season 2</option>
-                <option value="2000020">Season 3</option>
-              </select>
-            </label>
-            <label>Array active uptime (%)
-              <input id="simulationArrayActiveUptime" type="number" min="0" max="100" step="0.1" value="0" />
-            </label>
-            <label>Sync Prism buff uptime (%)
-              <input id="simulationExFullUptime" type="number" min="0" max="100" step="0.1" value="0" />
-            </label>
-          </div>
-          <details>
-            <summary>Advanced target attributes</summary>
-            <p class="catalog-details">Enter the target's current battle attributes. Resistances and reductions may be negative. These assumptions are shared by all targets and are not saved with loadouts.</p>
+            <div id="skinCollectionGrid" class="skin-grid"></div>
+            <h3 class="team-links-heading">Shared unlocked skin stats</h3>
+            <ul id="skinStatsSummary" class="progression-list"></ul>
+            <p class="catalog-details">Direct skill attributes are included when applicable. Triggered skills, skill upgrades and other non-attribute effects are not simulated.</p>
+          </section>
+        </div>
+
+        <div role="tabpanel" id="panel-treasures" aria-labelledby="tab-treasures" class="tab-panel" hidden>
+          <section class="panel-card">
+            <h2>Team treasures</h2>
+            <p class="catalog-details">Equip up to 12 different treasures for the whole team. Slot unlocks and acquisition requirements are not enforced. Base and rarity stats apply to all deployed heroes; supported skill attributes apply to their specified targets. Other treasure skill effects are not simulated.</p>
+            <div id="treasureGrid" class="treasure-grid"></div>
+            <h3 class="team-links-heading">Shared treasure stats</h3>
+            <p class="catalog-details">Base and rarity attributes only; character- and element-specific skill attributes are listed with each treasure.</p>
+            <ul id="treasureStatsSummary" class="progression-list"></ul>
+          </section>
+        </div>
+
+        <div role="tabpanel" id="panel-animarchs" aria-labelledby="tab-animarchs" class="tab-panel" hidden>
+          <section class="panel-card">
+            <h2>Animarchs</h2>
+            <p class="catalog-details">Every owned Animarch grants its stats to the whole team, plus Gallery bonuses. Deploy up to three, in release order, to add their skills and damage to the estimate.</p>
+            <div id="animarchGrid" class="treasure-grid"></div>
+            <p id="animarchPoints" class="catalog-details"></p>
+            <h3 class="team-links-heading">Shared Animarch stats</h3>
+            <ul id="animarchStatsSummary" class="progression-list"></ul>
+          </section>
+        </div>
+
+        <div role="tabpanel" id="panel-collections" aria-labelledby="tab-collections" class="tab-panel" hidden>
+          <section class="panel-card">
+            <h2>Collections</h2>
+            <p class="catalog-details">Owned collections grant star and level stats to the whole team. Set bonuses activate automatically. Enter how many times each passive has triggered. Season collection skills apply when you pick their season in the damage scenario.</p>
             <div class="simulation-settings">
-              <label>Target type
-                <select id="simulationTargetKind">
-                  <option value="generic">Other / player</option>
-                  <option value="boss">Boss</option>
-                  <option value="monster">Elite or minion</option>
+              <label>Search
+                <input id="collectionSearch" type="search" />
+              </label>
+              <label>Show
+                <select id="collectionFilter">
+                  <option value="all">All collections</option>
+                  <option value="owned">Owned only</option>
+                  <option value="3">Excellent</option>
+                  <option value="5">Epic</option>
+                  <option value="7">Legendary</option>
+                  <option value="9">Mythic</option>
                 </select>
               </label>
-              <label>Element resistance (%)
-                <input id="simulationElementResistance" type="number" min="-10000" max="10000" step="0.01" value="0" />
-              </label>
-              <label>Attacker class resistance (%)
-                <input id="simulationClassResistance" type="number" min="-10000" max="10000" step="0.01" value="0" />
-              </label>
-              <label>Special projectile resistance (%)
-                <input id="simulationSpecialResistance" type="number" min="-10000" max="10000" step="0.01" value="0" />
-              </label>
-              <label>Damage reduction (%)
-                <input id="simulationDamageReduction" type="number" min="-10000" max="10000" step="0.01" value="0" />
-              </label>
-              <label>Level damage reduction (%)
-                <input id="simulationLevelDamageReduction" type="number" min="-10000" max="10000" step="0.01" value="0" />
-              </label>
-              <label>Final damage reduction (%)
-                <input id="simulationFinalDamageReduction" type="number" min="-10000" max="10000" step="0.01" value="0" />
-              </label>
-              <label>Enemy damage divisor
-                <input id="simulationDamageDivisor" type="number" min="1" max="1000000" step="1" value="1" />
-              </label>
-              <label>Evasion rating
-                <input id="simulationEvasion" type="number" min="0" max="1000000000" step="1" value="0" />
-              </label>
-              <label>Evasion chance (%)
-                <input id="simulationEvasionChance" type="number" min="-10000" max="10000" step="0.01" value="0" />
-              </label>
-              <label>Extra evasion chance (%)
-                <input id="simulationExtraEvasion" type="number" min="-10000" max="10000" step="0.01" value="0" />
-              </label>
             </div>
-          </details>
-          <p class="catalog-details">Includes selected passive and uptime-estimated effects. Other triggered effects, summons, skill rotations and PvP rules are not simulated. Uptime averages and manually entered projectile assumptions remain estimates.</p>
-          <div id="teamDamageResults" aria-live="polite"></div>
-        </section>
-        <section class="panel-card" data-build-editor>
-          <div class="card-header">
-            <h2>Gear</h2>
-          </div>
-          <p class="catalog-details">Choose an item, its level, and its purification stats. Changing the item resets purification stats; upgrade requirements are not enforced.</p>
-          <div id="gearSlotGrid" class="equipment-grid"></div>
-        </section>
+            <div id="collectionGrid" class="treasure-grid collection-grid"></div>
+            <ul id="collectionSets" class="progression-list"></ul>
+            <h3 class="team-links-heading">Shared Collection stats</h3>
+            <ul id="collectionStatsSummary" class="progression-list"></ul>
+          </section>
+        </div>
 
-        <section class="panel-card" data-build-editor>
-          <div class="card-header">
-            <h2>Curios</h2>
-          </div>
-          <p class="catalog-details">Choose a curio and up to two skills from its quality-specific pool. Changing the curio resets its skills. Damage-related timed buffs use the selected character's uptime assumptions above.</p>
-          <div id="curioGrid" class="equipment-grid"></div>
-        </section>
+        <div role="tabpanel" id="panel-talents" aria-labelledby="tab-talents" class="tab-panel" hidden>
+          <section class="panel-card">
+            <h2>Talent cards</h2>
+            <p class="catalog-details">Enter each card's current level; 0 means locked. Card bonuses apply to the whole team. Unlock and upgrade requirements are not enforced.</p>
+            <p class="catalog-details">ATK, ATK%, CRIT and CRIT DMG affect damage estimates. Skill CD SPD can affect Animarch cast timing, but hero hit rates remain manual. Other card effects, including revival, rerolls and EXP, do not affect this model.</p>
+            <div id="talentGrid" class="treasure-grid"></div>
+            <h3 class="team-links-heading">Shared talent stats</h3>
+            <ul id="talentStatsSummary" class="progression-list"></ul>
+          </section>
+        </div>
 
-        <section class="panel-card" data-build-editor>
-          <div class="card-header">
-            <h2>Emblems</h2>
-          </div>
-          <div id="emblemGrid" class="emblem-grid"></div>
-          <h3 class="team-links-heading">Emblem base stats</h3>
-          <p class="catalog-details">Combined base attributes; individual skill effects are shown on each emblem and are not included in this list.</p>
-          <ul id="emblemStatsSummary" class="progression-list"></ul>
-        </section>
-        <section class="panel-card" data-build-editor>
-          <div class="card-header">
-            <h2>Hero Sigils</h2>
-          </div>
-          <p class="catalog-details">Select a node in the tree, then choose its level. Direct stats are included in estimates; triggered skills are shown but not simulated. Unlock prerequisites are not enforced.</p>
-          <details>
-            <summary>Sigil nodes</summary>
-            <div class="sigil-tree-scroll" role="region" aria-label="Sigil tree" tabindex="0">
-              <div id="sigilGrid" class="sigil-tree"></div>
-            </div>
-            <div id="sigilEditor" class="sigil-editor"></div>
-          </details>
-          <h3 class="team-links-heading">Sigil stats</h3>
-          <ul id="sigilStatsSummary" class="progression-list"></ul>
-        </section>
-
-        <section class="panel-card stack-card" data-build-editor>
-          <div class="card-header">
-            <h2>Build tools</h2>
-            <button id="randomizeBtn" class="secondary-btn compact">Random build</button>
-          </div>
-        </section>
-
+        <div role="tabpanel" id="panel-statue" aria-labelledby="tab-statue" class="tab-panel" hidden>
+          <section class="panel-card">
+            <h2>Statue</h2>
+            <p class="catalog-details">Enter the observed stats from this team's Statue preset. Unlocked slots apply to every character. The exact random roll and quality availability are not validated.</p>
+            <label class="skin-filter">Statue level
+              <select id="statueLevel" class="catalog-select"></select>
+            </label>
+            <div id="statueGrid" class="treasure-grid"></div>
+            <h3 class="team-links-heading">Shared Statue stats</h3>
+            <ul id="statueStatsSummary" class="progression-list"></ul>
+          </section>
+          <section class="panel-card">
+            <h2>Array</h2>
+            <p class="catalog-details">Enter the Array level and every unlocked Mana Stone level (0 = locked). Equip up to four stones (slots unlock at Array levels 1, 10, 20 and 35) to apply their damage skills. Damage sharing, shields and Array energy are not simulated.</p>
+            <label class="skin-filter">Array level
+              <input id="arrayLevel" class="catalog-select" type="number" min="0" step="1" value="0" />
+            </label>
+            <div id="stoneGrid" class="treasure-grid"></div>
+            <h3 class="team-links-heading">Shared Array stats</h3>
+            <ul id="arrayStatsSummary" class="progression-list"></ul>
+          </section>
+        </div>
       </main>
-
-      <aside class="panel right-panel">
-        <section class="panel-section" data-build-editor>
-          <h2>Build summary</h2>
-          <div id="summaryList" class="summary-list"></div>
-        </section>
-
-        <section class="panel-section" data-build-editor data-simulation-character>
-          <h2>Selected character: simulation assumptions</h2>
-          <p class="catalog-details">Defaults assume one 100%-ATK normal hit per second against one target; replace them with observed values. Hit rate is not adjusted automatically for attack speed or cooldown effects. Extra ATK is added before equipment percentage bonuses.</p>
-          <p class="catalog-details">Buff uptime is the percentage of the encounter that the selected character's triggered effect is active, not its trigger chance. Set it to zero if unknown. Buffs are averaged before damage calculation; overlapping effects, caps and defense make this an approximation. Duplicate buff groups use the highest uptime-weighted bonus.</p>
-          <div class="simulation-settings">
-            <label>Damage coefficient (% of ATK)
-              <input id="simulationCoefficient" type="number" min="0" max="100000" step="1" value="100" />
-            </label>
-            <label>Hits per second
-              <input id="simulationHits" type="number" min="0" max="1000" step="0.01" value="1" />
-            </label>
-            <label>Average targets hit
-              <input id="simulationTargetsPerHit" type="number" min="0" max="100" step="0.1" value="1" />
-            </label>
-            <label>Extra flat ATK (manual)
-              <input id="simulationExtraAttack" type="number" min="0" max="1000000000" step="1" value="0" />
-            </label>
-            <label>Projectile type
-              <select id="simulationAttackType">
-                <option value="normal">Non-EX-Weapon</option>
-                <option value="weapon">EX-Weapon</option>
-              </select>
-            </label>
-            <label>Projectile element
-              <select id="simulationProjectileElement">
-                <option value="hero">Character element (assumed)</option>
-                <option value="none">None</option>
-                <option value="Ice">Ice</option>
-                <option value="Fire">Fire</option>
-                <option value="Electro">Electro</option>
-                <option value="Arcane">Arcane</option>
-                <option value="Wind">Wind</option>
-                <option value="Xenoscape">Xenoscape</option>
-              </select>
-            </label>
-            <label>Special projectile type
-              <select id="simulationSpecialElement">
-                <option value="none">None</option>
-                <option value="pierce">Pierce</option>
-                <option value="explosion">Explosion</option>
-                <option value="ricochet">Ricochet</option>
-              </select>
-            </label>
-            <label>Projectile crit bonus (%)
-              <input id="simulationProjectileCrit" type="number" min="-100" max="100" step="0.01" value="0" />
-            </label>
-            <label>Guaranteed hit
-              <input id="simulationGuaranteedHit" type="checkbox" />
-            </label>
-            <label>Main skill curio buff uptime (%)
-              <input id="simulationMainUptime" type="number" min="0" max="100" step="0.1" value="0" />
-            </label>
-            <label>EX-Weapon curio buff uptime (%)
-              <input id="simulationWeaponUptime" type="number" min="0" max="100" step="0.1" value="0" />
-            </label>
-            <label>Ally-healed curio buff uptime (%)
-              <input id="simulationHealUptime" type="number" min="0" max="100" step="0.1" value="0" />
-            </label>
-            <label>Zephyr Grace dodge buff uptime (%)
-              <input id="simulationDodgeUptime" type="number" min="0" max="100" step="0.1" value="0" />
-            </label>
-            <label>Crazy Mask average hero-kill stacks
-              <input id="simulationEmblemStacks" type="number" min="0" max="99" step="0.1" value="0" />
-            </label>
-            <label>EX-Weapon cast interval (seconds; 0 = none)
-              <input id="simulationExCastInterval" type="number" min="0" max="3600" step="0.1" value="0" />
-            </label>
-          </div>
-        </section>
-
-        <section class="panel-section">
-          <h2>Team treasures</h2>
-          <p class="catalog-details">Equip up to 12 different treasures for the whole team. Slot unlocks and acquisition requirements are not enforced. Base and rarity stats apply to all deployed heroes; supported skill attributes apply to their specified targets. Other treasure skill effects are not simulated.</p>
-          <div id="treasureGrid" class="treasure-grid"></div>
-          <h3 class="team-links-heading">Shared treasure stats</h3>
-          <p class="catalog-details">Base and rarity attributes only; character- and element-specific skill attributes are listed with each treasure.</p>
-          <ul id="treasureStatsSummary" class="progression-list"></ul>
-        </section>
-        <section class="panel-section">
-          <h2>Statue</h2>
-          <p class="catalog-details">Enter the observed stats from this team's Statue preset. Unlocked slots apply to every character. The exact random roll and quality availability are not validated.</p>
-          <label>Statue level
-            <select id="statueLevel" class="catalog-select"></select>
-          </label>
-          <div id="statueGrid" class="treasure-grid"></div>
-          <h3 class="team-links-heading">Shared Statue stats</h3>
-          <ul id="statueStatsSummary" class="progression-list"></ul>
-        </section>
-
-        <section class="panel-section">
-          <h2>Animarchs</h2>
-          <p class="catalog-details">Every owned Animarch grants its stats to the whole team, plus Gallery bonuses. Deploy up to three, in release order, to add their skills and damage to the estimate.</p>
-          <div id="animarchGrid" class="treasure-grid"></div>
-          <p id="animarchPoints" class="catalog-details"></p>
-          <h3 class="team-links-heading">Shared Animarch stats</h3>
-          <ul id="animarchStatsSummary" class="progression-list"></ul>
-        </section>
-
-        <section class="panel-section">
-          <h2>Array</h2>
-          <p class="catalog-details">Enter the Array level and every unlocked Mana Stone level (0 = locked). Equip up to four stones (slots unlock at Array levels 1, 10, 20 and 35) to apply their damage skills. Damage sharing, shields and Array energy are not simulated.</p>
-          <label>Array level
-            <input id="arrayLevel" type="number" min="0" step="1" value="0" />
-          </label>
-          <div id="stoneGrid" class="treasure-grid"></div>
-          <h3 class="team-links-heading">Shared Array stats</h3>
-          <ul id="arrayStatsSummary" class="progression-list"></ul>
-        </section>
-
-        <section class="panel-section">
-          <h2>Collections</h2>
-          <p class="catalog-details">Owned collections grant star and level stats to the whole team. Set bonuses activate automatically. Enter how many times each passive has triggered. Season collection skills apply when you pick their season in the damage scenario.</p>
-          <label>Search
-            <input id="collectionSearch" type="search" />
-          </label>
-          <label>Show
-            <select id="collectionFilter" class="catalog-select">
-              <option value="all">All collections</option>
-              <option value="owned">Owned only</option>
-              <option value="3">Excellent</option>
-              <option value="5">Epic</option>
-              <option value="7">Legendary</option>
-              <option value="9">Mythic</option>
-            </select>
-          </label>
-          <div id="collectionGrid" class="treasure-grid collection-grid"></div>
-          <ul id="collectionSets" class="progression-list"></ul>
-          <h3 class="team-links-heading">Shared Collection stats</h3>
-          <ul id="collectionStatsSummary" class="progression-list"></ul>
-        </section>
-
-        <section class="panel-section">
-          <h2>Notes</h2>
-          <div id="notesPanel" class="notes-box"></div>
-        </section>
-      </aside>
     </div>
 
     <script src="game-data.js"></script>
@@ -439,11 +477,12 @@
     <script src="skin-data.js"></script>
     <script src="sigil-statue-data.js?v=2"></script>
     <script src="account-data.js?v=3"></script>
+    <script src="talent-data.js"></script>
     <script src="progression.js?v=2"></script>
     <script src="game-math.js"></script>
-    <script src="damage-simulation.js?v=16"></script>
-    <script src="loadouts.js?v=11"></script>
-    <script src="account-ui.js?v=2"></script>
-    <script src="app.js?v=21"></script>
+    <script src="damage-simulation.js?v=17"></script>
+    <script src="loadouts.js?v=12"></script>
+    <script src="account-ui.js?v=3"></script>
+    <script src="app.js?v=23"></script>
   </body>
 </html>

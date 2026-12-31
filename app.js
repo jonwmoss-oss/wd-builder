@@ -102,6 +102,7 @@ const combatCatalog = {
   statueLevels: sigilStatueData.statueLevels,
   statueAttributes: sigilStatueData.statueAttributes,
   accountData,
+  talentData,
   treasureAttributeGroups: treasureData.attributeGroups,
   attributes: gameData.attributes,
   links: teamLinks,
@@ -444,6 +445,7 @@ const loadoutCatalog = {
   statueLevels: sigilStatueData.statueLevels,
   statueAttributes: sigilStatueData.statueAttributes,
   accountData,
+  talentData,
   runeMaxLevel: gameData.runeMaxLevel,
   maxGearLevel: equipmentData.maxLevel,
   maxRefine: equipmentData.maxRefine
@@ -525,7 +527,7 @@ function initLoadouts() {
       const entry = readLoadouts().find((item) => item.name === select.value);
       if (!entry) throw new Error('That loadout is no longer available.');
       if (!isValidTeamLoadout(entry.loadout, loadoutCatalog)) throw new Error('This loadout is invalid or incompatible with this version.');
-      if (!window.confirm(`Load "${entry.name}" and replace the current team, treasures, Statue, skin collection, Collections, Animarchs, Array and character builds?`)) return;
+      if (!window.confirm(`Load "${entry.name}" and replace the current team, treasures, Statue, skin collection, Collections, Animarchs, Array, talent cards and character builds?`)) return;
       finishSimulationEdit();
       account = { ...emptyAccount(), ...entry.loadout.account };
       ownedSkins = { ...entry.loadout.ownedSkins };
@@ -1299,9 +1301,13 @@ function render() {
   renderAnimarchs();
   renderArray();
   renderCollections();
+  renderTalents();
   renderDamageSimulation();
   document.querySelectorAll('[data-build-editor]').forEach((element) => {
     element.hidden = !state;
+  });
+  document.querySelectorAll('.empty-slot').forEach((element) => {
+    element.hidden = Boolean(state);
   });
   renderNotes();
   if (!state) return;
@@ -1353,7 +1359,34 @@ function randomizeBuild() {
   render();
 }
 
+function initTabs() {
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const show = (selected) => {
+    tabs.forEach((tab) => {
+      const active = tab === selected;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+    });
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => show(tab));
+    tab.addEventListener('keydown', (event) => {
+      const next = {
+        ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const target = tabs[(next + tabs.length) % tabs.length];
+      show(target);
+      target.focus();
+    });
+  });
+  show(tabs[0]);
+}
+
 function init() {
+  initTabs();
   const heroSelect = document.getElementById('heroSelect');
   const skinSelect = document.getElementById('skinSelect');
   skinSelect.addEventListener('change', () => {

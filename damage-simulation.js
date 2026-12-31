@@ -271,6 +271,15 @@ function activeCollectionSets(owned, data) {
   });
 }
 
+function talentAttributeTotals(talents, data) {
+  const attributes = new Map();
+  Object.entries(talents).forEach(([id, level]) => {
+    const item = data.find((entry) => entry.id === Number(id));
+    if (item.attribute) addAttribute(attributes, item.attribute[0], item.attribute[1] * level);
+  });
+  return attributes;
+}
+
 // Account-wide Collection, Animarch and Array stats shared by every hero.
 function accountAttributeTotals({ collections = {}, animarchs = {}, arrayLevel = 0, stones = {} }, data) {
   const attributes = new Map();
@@ -710,7 +719,8 @@ function estimateTeamDamage(members, catalog, scenario, treasures = [], ownedSki
   if (account) {
     const data = catalog.accountData;
     teamEffects.account = accountAttributeTotals(account, data);
-    [seasonAttributeTotals(account.collections || {}, scenario.season, data),
+    [talentAttributeTotals(account.talents || {}, catalog.talentData),
+      seasonAttributeTotals(account.collections || {}, scenario.season, data),
       stoneSkillAttributeTotals(account, data, scenario)].forEach((totals) =>
       totals.forEach((value, id) => addAttribute(teamEffects.account, id, value))
     );
