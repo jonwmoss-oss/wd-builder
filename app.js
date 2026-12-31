@@ -53,6 +53,7 @@ let state = builds.get(team[0]);
 let treasures = Array(12).fill(null);
 let ownedSkins = {};
 let statue = { level: 1, entries: Array(5).fill(null) };
+let account = emptyAccount();
 let selectedSigilId = null;
 let skinCollectionHero = team[0];
 const scenario = {
@@ -80,7 +81,10 @@ const scenario = {
   pvpMultiplier: 1,
   teamBonus: 0,
   emblemMode: 'auto',
-  shieldUptime: 0
+  shieldUptime: 0,
+  season: 0,
+  arrayActiveUptime: 0,
+  exFullUptime: 0
 };
 const combatCatalog = {
   gear: gearById,
@@ -97,6 +101,7 @@ const combatCatalog = {
   sigils: sigilsById,
   statueLevels: sigilStatueData.statueLevels,
   statueAttributes: sigilStatueData.statueAttributes,
+  accountData,
   treasureAttributeGroups: treasureData.attributeGroups,
   attributes: gameData.attributes,
   links: teamLinks,
@@ -438,6 +443,7 @@ const loadoutCatalog = {
   sigils: sigilsById,
   statueLevels: sigilStatueData.statueLevels,
   statueAttributes: sigilStatueData.statueAttributes,
+  accountData,
   runeMaxLevel: gameData.runeMaxLevel,
   maxGearLevel: equipmentData.maxLevel,
   maxRefine: equipmentData.maxRefine
@@ -501,7 +507,7 @@ function initLoadouts() {
     }
     try {
       const entries = readLoadouts();
-      const loadout = createTeamLoadout(team, builds, activeSlot, treasures, ownedSkins, statue);
+      const loadout = createTeamLoadout(team, builds, activeSlot, treasures, ownedSkins, statue, account);
       if (!isValidTeamLoadout(loadout, loadoutCatalog)) throw new Error('The current team contains invalid build data.');
       const index = entries.findIndex((entry) => entry.name === name);
       if (index < 0) entries.push({ name, loadout });
@@ -519,8 +525,9 @@ function initLoadouts() {
       const entry = readLoadouts().find((item) => item.name === select.value);
       if (!entry) throw new Error('That loadout is no longer available.');
       if (!isValidTeamLoadout(entry.loadout, loadoutCatalog)) throw new Error('This loadout is invalid or incompatible with this version.');
-      if (!window.confirm(`Load "${entry.name}" and replace the current team, treasures, Statue, skin collection and character builds?`)) return;
+      if (!window.confirm(`Load "${entry.name}" and replace the current team, treasures, Statue, skin collection, Collections, Animarchs, Array and character builds?`)) return;
       finishSimulationEdit();
+      account = { ...emptyAccount(), ...entry.loadout.account };
       ownedSkins = { ...entry.loadout.ownedSkins };
       entry.loadout.slots.forEach((build, index) => {
         team[index] = build ? build.characterId : null;
@@ -596,7 +603,7 @@ function renderDamageSimulation() {
   const estimate = estimateTeamDamage(members, combatCatalog, {
     ...scenario,
     targets: scenario.mode === 'pvp' ? scenario.pvpTargets : scenario.targets
-  }, treasures, ownedSkins, statue);
+  }, treasures, ownedSkins, statue, account);
   const format = (number) => number.toLocaleString(undefined, { maximumFractionDigits: 2 });
   const rows = [
     ['Team estimated DPS', format(estimate.dps)],
@@ -605,6 +612,10 @@ function renderDamageSimulation() {
     ...estimate.results.map((result) => [
       result.hero.name,
       `${format(result.dps)} DPS · ATK ${format(result.attack)} · ${format(result.critChance * 100)}% crit · ${format(result.hitChance * 100)}% hit · ${format(result.targets)} targets/hit`
+    ]),
+    ...estimate.animarchs.map((result) => [
+      `${result.name} (Animarch)`,
+      `${format(result.dps)} DPS · released at ${format(result.start)}s · copies ${result.source.name}`
     ])
   ];
   const list = document.createElement('div');
@@ -620,6 +631,31 @@ function renderDamageSimulation() {
     list.appendChild(row);
   });
   container.appendChild(list);
+  if (estimate.topDealer) renderStatPriorities(container, estimate.topDealer);
+}
+
+function renderStatPriorities(container, { hero, priorities }) {
+  const heading = document.createElement('h3');
+  heading.textContent = `Stat priorities: ${hero.name} (top damage dealer)`;
+  const note = document.createElement('p');
+  note.className = 'catalog-details';
+  note.textContent = priorities.length
+    ? 'DPS gain from adding each stat on its own to this hero in the current scenario: +100 for flat stats, +10 percentage points for % stats. These amounts are not equal-cost gear rolls.'
+    : 'None of the tested stats increases DPS in the current scenario.';
+  const list = document.createElement('ol');
+  const ranks = new Map();
+  priorities.forEach(({ id, amount, gain }) => {
+    const { name, percent } = gameData.attributes[id];
+    const key = (gain * 100).toFixed(2);
+    if (!ranks.has(key)) ranks.set(key, []);
+    ranks.get(key).push(`${name} +${percent ? `${amount / 100}%` : amount}`);
+  });
+  [...ranks].slice(0, 5).forEach(([gain, stats]) => {
+    const item = document.createElement('li');
+    item.textContent = `${stats.join(' or ')}: +${gain}% DPS`;
+    list.appendChild(item);
+  });
+  container.append(heading, note, list);
 }
 
 function bindDamageSimulation() {
@@ -631,6 +667,11 @@ function bindDamageSimulation() {
   const emblemMode = document.getElementById('simulationEmblemMode');
   emblemMode.addEventListener('change', () => {
     scenario.emblemMode = emblemMode.value;
+    render();
+  });
+  const season = document.getElementById('simulationSeason');
+  season.addEventListener('change', () => {
+    scenario.season = Number(season.value);
     render();
   });
   const targetKind = document.getElementById('simulationTargetKind');
@@ -674,6 +715,8 @@ function bindDamageSimulation() {
     ['simulationPvpMultiplier', 'pvpMultiplier', false],
     ['simulationTeamBonus', 'teamBonus', false],
     ['simulationShieldUptime', 'shieldUptime', false],
+    ['simulationArrayActiveUptime', 'arrayActiveUptime', false],
+    ['simulationExFullUptime', 'exFullUptime', false],
     ['simulationCoefficient', 'coefficient', true],
     ['simulationHits', 'hitsPerSecond', true],
     ['simulationTargetsPerHit', 'targetsPerHit', true],
@@ -1253,6 +1296,9 @@ function render() {
   renderTreasures();
   renderSkinCollection();
   renderStatue();
+  renderAnimarchs();
+  renderArray();
+  renderCollections();
   renderDamageSimulation();
   document.querySelectorAll('[data-build-editor]').forEach((element) => {
     element.hidden = !state;
@@ -1365,6 +1411,7 @@ function init() {
     render();
   });
   bindDamageSimulation();
+  bindAccountEditors();
   initLoadouts();
   render();
 

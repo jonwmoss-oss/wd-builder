@@ -10,14 +10,16 @@ python3 -m http.server 8000
 
 Open http://localhost:8000.
 
-## Desktop test builds
+## Desktop builds
 
-The desktop app runs offline; testers do not need Python, Node.js, or a server.
+Download installers from the
+[Releases page](https://github.com/jonwmoss-oss/wd-builder/releases).
+The desktop app runs offline; users do not need Python, Node.js, or a server.
 It stores loadouts locally, separately from any loadouts saved in a browser.
 Keep the app's name and application ID stable between releases so its local
 storage remains accessible. Scenario settings are not saved.
 
-To build the unsigned test ZIPs, install Node.js 24 and run:
+To build the installers, install Node.js 24 and run:
 
 ```bash
 npm ci
@@ -26,18 +28,19 @@ npm run package:win
 ```
 
 The macOS command produces separate Apple silicon (`arm64`) and Intel (`x64`)
-ZIPs; the Windows command produces an `x64` ZIP. All appear in `release/`.
-The Windows ZIP can be built on macOS, but should also be tested on Windows.
+DMGs; the Windows command produces an `x64` setup program. All appear in `release/`.
+The Windows installer can be built on macOS, but should also be tested on Windows.
 Build and test each macOS architecture on a matching machine where possible.
 To smoke-test a packaged executable on its native platform, run
 `npm run test:desktop -- "path/to/packaged/executable"`. This checks startup
 and saved-loadout persistence using temporary app data.
 
-Testers should extract the ZIP before running the app: open the `.app` on macOS,
-or open the `.exe` inside the extracted folder on Windows. The ZIP builds are
-not signed or notarized, so macOS Gatekeeper and Windows SmartScreen may warn
-or block them. Use signed and, for macOS, notarized builds for smoother
-distribution. New versions must be distributed and installed manually.
+On macOS, open the DMG and drag the app to Applications. On Windows, run the
+setup program. The builds have no developer certificate and are not notarized,
+so macOS Gatekeeper and Windows SmartScreen warn about or block them. On macOS,
+try to open the app, then choose **Open Anyway** in **System Settings > Privacy &
+Security**. On Windows, choose **More info > Run anyway**. New versions must be
+downloaded and installed manually.
 
 Only the listed runtime files are packaged; the IPA is not included. Verify
 permission to redistribute the game-derived data before sharing a build.
@@ -58,7 +61,7 @@ The IPA contains weapon progression for 31 of the 47 playable characters; the pl
 
 Select one of five slots and choose a character; select Empty to remove one. A character can appear only once. Each character's build is kept independently when switching slots, removing or reselecting a character, for the current browser session. Random build changes only the selected character's build. Refreshing the page resets the unsaved team and builds.
 
-Save named team loadouts to this browser's local storage and load or delete them later. A loadout includes the five slots, selected slot, character builds (including Sigils), team treasures, Statue preset, skin collection and per-character simulation assumptions; shared scenario settings are not saved. Saving under an existing name replaces it. Loading replaces the current team, treasures, Statue, skin collection and the builds for its characters, while builds for characters outside the loaded team remain available until refresh. Equipped skins on retained builds are cleared if they are not in the loaded collection. Older loadouts without treasures, skins, Sigils or a Statue load with those features empty. Loadouts are local to the browser and device and can be lost when browser storage is cleared.
+Save named team loadouts to this browser's local storage and load or delete them later. A loadout includes the five slots, selected slot, character builds (including Sigils), team treasures, Statue preset, skin collection, Collections, Animarchs, Array and per-character simulation assumptions; shared scenario settings are not saved. Saving under an existing name replaces it. Loading replaces the current team, treasures, Statue, skin collection, Collections, Animarchs, Array and the builds for its characters, while builds for characters outside the loaded team remain available until refresh. Equipped skins on retained builds are cleared if they are not in the loaded collection. Older loadouts without treasures, skins, Sigils, a Statue or account progress load with those features empty. Loadouts are local to the browser and device and can be lost when browser storage is cleared.
 
 Character-link names, descriptions and requirements come from the 2.0.5 tables. Links are unlocked when their required characters are present, as in the game's formation logic; other mode-specific restrictions are not modeled.
 
@@ -80,13 +83,31 @@ The 2.0.5 tables provide 27 Sigil nodes for each of 30 characters. Open the Sigi
 
 Enter the observed attributes and values from the team's Statue preset. Statue levels 1–4 unlock two through five slots; levels 4–10 have five slots. Unlocked slots contribute to every deployed character. Reducing the selected level retains higher-slot entries but excludes them from estimates until their slots are unlocked again. Quality and allowed attribute options come from the tables; precise random-roll ranges and the qualities obtainable at a given level are not validated.
 
+## Animarchs, Array and Collections
+
+These account-wide systems add attributes to every deployed character in the estimate.
+
+- **Animarchs:** set the star and level of each owned Animarch. Every owned Animarch contributes its attributes, and Gallery Points unlock the cumulative gallery bonuses. Gallery Points are computed from the owned stars; that formula is inferred from the tables, so check it against the in-game total.
+- **Array:** set the Array level and the level of each owned Mana Stone, then equip up to four. Slots unlock at Array levels 1, 10, 20 and 35.
+- **Collections:** set the star and level of each owned collection, and the number of triggers for conditional passives (capped at the table maximum). Set bonuses apply when every member is owned at the required star.
+
+### Battle effects
+
+- **Season collection skills:** choose Season 1, 2 or 3 in the damage scenario to add the skills of the owned collections from that season. They are off by default.
+- **Mana Stone skills:** equipped Frenzy, Defiance Crystal and Sync Prism skills affect damage. Set the Array active uptime (Frenzy switches between its active and inactive bonuses) and the Sync Prism buff uptime, which is applied to the whole team and only raises EX-Weapon damage.
+- **Animarchs:** deploy up to three in release order and set their skill levels (limited by stars). They are released as soon as energy is full (first at 6s), copy the attributes of the hero with the highest ATK at the start (class bonuses do not apply to them), and cast their skills from the game tables on a timeline with their cooldowns and lifetimes. Each skill level above 1 adds 20% to that skill's damage, and deployed hero stars add the Animarch damage bonus. Their team buffs and target debuffs are averaged over the scenario duration.
+
+Animarch results are an estimate, not a battle replay. Every projectile is assumed to hit one target (several hits only where the tables define them), so missed or piercing projectiles and extra wave targets are not modeled. Animarchs are assumed to be released instantly. Stuns, damage-over-time effects, shields, healing, energy effects and Array damage sharing are not simulated; sharing only changes incoming damage, which the estimator does not model. Skill timing has not been compared with live battles.
+
 ## Damage scenarios
 
 The damage simulator estimates expected damage for a manually specified projectile, using the game's attack/defense curve, critical-hit calculation and per-hit integer truncation. It supports single-target PvE, identical-target waves and an identical-target PvP estimate. Set the target's defense, health, critical resistances, duration, and each character's assumed damage coefficient, hits per second and average targets hit. The advanced target controls add target type, elemental, class and special projectile resistances, damage reductions, the enemy damage divisor and evasion. Target attributes and scenario settings are not saved with loadouts.
 
 Choose whether the projectile is an EX-Weapon attack, its element and special type, its additional crit chance and whether it always hits. These selections are saved per character; old loadouts default to a non-EX projectile using the character's element. EX-Weapon and non-EX damage modifiers apply to their respective projectiles. The game adds the projectile's crit bonus after the normal 75% crit cap. Accuracy, destroy chance, boss/minion bonuses, target reductions and resistances are applied when relevant.
 
-The default assumes one 100%-ATK hit per second, not the character's actual skill rotation. Coefficients, projectile properties and hit rate are supplied manually and are not derived from skills or adjusted automatically for attack speed or cooldown effects. Potential damage assumes continuous uptime; time to defeat assumes damage is evenly applied without overkill or downtime. Base character attack and relevant selected gear, purification, curio, rune, emblem, treasure, skin, Sigil and Statue attributes contribute. Character level and star growth, weapon attributes, passive progression skills, passive rune-set attributes, team-wide passive attributes, and class and elemental bonuses are included. Target resistance changes from the team are added to the entered target attributes.
+Below the results, stat priorities rank up to five stats for the hero with the highest estimated DPS (stats with equal gains share a rank). Each stat is added on its own to that hero and the estimate is recalculated: +100 for flat stats and +10 percentage points for percentage stats. Stats with no gain in the current scenario are omitted. These probe sizes are not equal-cost gear rolls, so compare flat and percentage stats with that in mind.
+
+The default assumes one 100%-ATK hit per second, not the character's actual skill rotation. Coefficients, projectile properties and hit rate are supplied manually and are not derived from skills or adjusted automatically for attack speed or cooldown effects. Potential damage assumes continuous uptime; time to defeat assumes damage is evenly applied without overkill or downtime. Base character attack and relevant selected gear, purification, curio, rune, emblem, treasure, skin, Sigil, Statue, Animarch, Array and Collection attributes contribute. Character level and star growth, weapon attributes, passive progression skills, passive rune-set attributes, team-wide passive attributes, and class and elemental bonuses are included. Target resistance changes from the team are added to the entered target attributes.
 
 Enter per-character uptime percentages for the selected character's damage-related main-skill, EX-Weapon and ally-healed curio buffs, and the Zephyr Grace link's dodge buff. Team curio buffs affect each teammate; Zephyr Grace affects its owner only when its link is unlocked. Uptime represents the portion of the encounter with the buff active, not a trigger probability; all uptimes default to zero and are saved with the build. The estimator scales each buff's attributes by uptime before calculating damage. Overlap, crit caps, attack rounding and defense make this an approximation; for duplicate buff groups it uses the highest uptime-weighted bonus, rather than simulating replacement or alternating uptime.
 
@@ -94,7 +115,7 @@ Emblem descriptions and passive skill attributes are taken from the game tables.
 
 Captain's Saber uses an EX-Weapon cast interval entered per character. The first cast occurs after that interval and later casts occur at the same interval; each cast adds a game-table-derived stack up to its cap. Damage is averaged over the selected duration, including the buildup. An interval of zero means no casts; old loadouts default to zero. This is a limited event timeline, not a full battle simulation.
 
-Other triggered curio, rune, emblem, treasure, skin, Sigil, character and weapon effects, seasonal emblem bonuses, other link effects, automatic skill damage and rotations, summons, movement, shields, healing and survival are not simulated. Seasonal emblem descriptions and upgrade references are shown from the IPA but are not simulated. For the 13 seasonal emblem families, Uncommon and Excellent skill records contain no configured effect or numeric values; their base attributes still apply. Extra flat ATK, team damage bonus and the PvP multiplier are manual assumptions. The PvP setting does not simulate an opposing team's attacks or game-mode rules. The hit calculation uses the game's Q16 fixed-point arithmetic and defense curve. Accuracy accounts for the inclusive boundary of its discrete hit roll. Individual isolated hit cases have been checked against the extracted battle engine, but uptime averages and DPS remain estimates. It has not been validated against complete live-game battles; these results are not a full PvE/PvP battle simulation.
+Other triggered curio, rune, emblem, treasure, skin, Sigil, character and weapon effects, seasonal emblem bonuses, other link effects, automatic hero skill damage and rotations, hero summons, movement, shields, healing and survival are not simulated. Seasonal emblem descriptions and upgrade references are shown from the IPA but are not simulated. For the 13 seasonal emblem families, Uncommon and Excellent skill records contain no configured effect or numeric values; their base attributes still apply. Extra flat ATK, team damage bonus and the PvP multiplier are manual assumptions. The PvP setting does not simulate an opposing team's attacks or game-mode rules. The hit calculation uses the game's Q16 fixed-point arithmetic and defense curve. Accuracy accounts for the inclusive boundary of its discrete hit roll. Individual isolated hit cases have been checked against the extracted battle engine, but uptime averages and DPS remain estimates. It has not been validated against complete live-game battles; these results are not a full PvE/PvP battle simulation.
 
 ## Local game reference
 
@@ -121,6 +142,8 @@ Attributes are game attribute IDs and integer table values; percentage attribute
 - `treasure-data.js` — treasure attributes, qualities and skill descriptions from the 2.0.5 tables
 - `skin-data.js` — skin ownership attributes, star progression and skill descriptions from the 2.0.5 tables
 - `sigil-statue-data.js` — per-character Sigil nodes and Statue attribute options from the 2.0.5 tables
+- `account-data.js` — Animarch, Array, Mana Stone and Collection values from the 2.0.5 tables
+- `account-ui.js` — Animarch, Array and Collection editors
 - `progression.js` — progression unlock and cumulative-attribute calculations
 - `loadouts.js` — team loadout snapshot and validation
 - `game-math.js` — fixed-point arithmetic for estimated hits

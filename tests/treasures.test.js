@@ -77,4 +77,16 @@ assert(reduced.results[0].dps < combined.results[0].dps, 'A quality change inval
 gyro[0].quality = 3;
 assertEqual(estimateTeamDamage(members, catalog, scenario, selections).dps, combined.dps,
   'Restoring treasure quality restores the estimate');
+const { topDealer } = combined;
+const best = combined.results.reduce((a, b) => b.dps > a.dps ? b : a);
+assertEqual(topDealer.hero, best.hero, 'Priorities target the highest-DPS hero');
+assert(topDealer.priorities.every((entry, index, all) => entry.gain > 0 && (!index || all[index - 1].gain >= entry.gain)),
+  'Priorities contain only gains, largest first');
+assert(topDealer.priorities.some(({ id }) => id === 2), 'ATK% is a priority');
+assert(!topDealer.priorities.some(({ id }) => id === 101), 'Boss bonus is omitted without a boss target');
+assert(estimateTeamDamage(members, catalog, { ...scenario, targetKind: 'boss' }).topDealer.priorities
+  .some(({ id }) => id === 101), 'Boss bonus is ranked against a boss');
+const idle = members.map(({ hero: member, build }) =>
+  ({ hero: member, build: { ...build, simulation: { ...build.simulation, hitsPerSecond: 0 } } }));
+assertEqual(estimateTeamDamage(idle, catalog, scenario).topDealer, null, 'No top dealer without damage');
 print('Treasure tests passed');

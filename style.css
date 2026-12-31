@@ -243,6 +243,10 @@ button {
   border-radius: 10px;
 }
 
+.simulation-results + h3 {
+  margin-top: 16px;
+}
+
 .eyebrow {
   margin: 0 0 6px;
   color: var(--primary);
@@ -430,6 +434,13 @@ h3 {
 .left-panel .skin-grid,
 .right-panel .treasure-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+}
+
+.collection-grid {
+  max-height: 420px;
+  overflow-y: auto;
+  margin-top: 10px;
+  align-content: start;
 }
 
 .sigil-tree-scroll {

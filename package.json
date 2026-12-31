@@ -6,8 +6,8 @@
   "main": "desktop/main.js",
   "scripts": {
     "start": "electron .",
-    "package:mac": "electron-builder --mac zip --arm64 --x64",
-    "package:win": "electron-builder --win zip --x64",
+    "package:mac": "electron-builder --mac dmg --arm64 --x64 --publish never",
+    "package:win": "electron-builder --win nsis --x64 --publish never",
     "test:desktop": "node tests/desktop.test.cjs"
   },
   "devDependencies": {
@@ -18,7 +18,7 @@
   "build": {
     "appId": "com.wittledefender.buildsimulator",
     "productName": "Wittle Defender Build Simulator",
-    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "artifactName": "${name}-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -38,10 +38,13 @@
       "progression-data.js",
       "treasure-data.js",
       "skin-data.js",
-      "sigil-statue-data.js"
+      "sigil-statue-data.js",
+      "account-data.js",
+      "account-ui.js"
     ],
     "mac": {
-      "identity": null
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "win": {
       "signAndEditExecutable": false

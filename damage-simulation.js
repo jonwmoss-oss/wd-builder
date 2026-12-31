@@ -36,6 +36,14 @@ const timedCurioGroups = {
   7023: [44, 'weaponUptime', false], 7024: [2, 'weaponUptime', false]
 };
 
+// [attribute ID, probe size]: +100 for flat stats, +10 percentage points (1000) for percent stats.
+// Stats that don't apply to the hero or scenario gain nothing and are omitted from priorities.
+const statPriorityProbes = [
+  [1, 100], [42, 100], [23, 100],
+  ...[2, 13, 157, 18, 20, 44, 56, 101, 102, 25, 27, 29, 31, 33, 59, 35, 37, 39, 48, 50, 52, 54]
+    .map((id) => [id, 1000])
+];
+
 function addAttribute(attributes, id, value) {
   attributes.set(id, (attributes.get(id) || 0) + value);
 }
@@ -246,6 +254,199 @@ function statueAttributeTotals(statue, catalog) {
   return attributes;
 }
 
+function animarchGalleryPoints(animarchs, data) {
+  return Object.entries(animarchs).reduce((total, [id, { star }]) => {
+    const [unlock, starUp] = data.animarchPoints[data.animarchs.find((item) => item.id === Number(id)).quality];
+    return total + unlock + starUp * (star - 1);
+  }, 0);
+}
+
+function activeCollectionSets(owned, data) {
+  return data.suits.flatMap((suit) => {
+    const members = data.collections.filter((item) => item.suits.includes(suit.id));
+    if (!members.length || !members.every((item) => owned[item.id])) return [];
+    const star = Math.min(...members.map((item) => owned[item.id].star));
+    const tier = suit.tiers.filter(([required]) => required <= star).at(-1);
+    return tier ? [{ name: suit.name, star: tier[0], attributes: tier[1] }] : [];
+  });
+}
+
+// Account-wide Collection, Animarch and Array stats shared by every hero.
+function accountAttributeTotals({ collections = {}, animarchs = {}, arrayLevel = 0, stones = {} }, data) {
+  const attributes = new Map();
+  const addPairs = (pairs, multiplier = 1) => pairs.forEach(([id, value]) =>
+    addAttribute(attributes, id, value * multiplier)
+  );
+
+  Object.entries(collections).forEach(([id, { star, level, stacks }]) => {
+    const item = data.collections.find((entry) => entry.id === Number(id));
+    const [base, scale] = item.stars[star];
+    const [bonus, , maxStacks] = item.levels[level];
+    addPairs(base);
+    const times = item.condition ? Math.min(stacks, maxStacks) : 1;
+    if (times) addPairs(bonus.map(([stat, value]) => [stat, Math.floor(value * scale / 10000)]), times);
+  });
+  activeCollectionSets(collections, data).forEach((set) => addPairs(set.attributes));
+
+  Object.entries(animarchs).forEach(([id, { star, level }]) => {
+    const item = data.animarchs.find((entry) => entry.id === Number(id));
+    addPairs(item.attributes);
+    addPairs(item.stars[star - 1][0], level);
+  });
+  const points = animarchGalleryPoints(animarchs, data);
+  data.gallery.filter(([required]) => required <= points).forEach(([, bonus]) => addPairs(bonus));
+
+  if (arrayLevel) addPairs(data.arrayLevels[arrayLevel - 1]);
+  Object.entries(stones).forEach(([id, level]) =>
+    addPairs(data.stones.find((entry) => entry.id === Number(id)).levels[level - 1])
+  );
+  return attributes;
+}
+
+// Season collection skills only work in the season that their collection belongs to.
+function seasonAttributeTotals(collections, season, data) {
+  const attributes = new Map();
+  data.collections.filter((item) => season && item.season === season && collections[item.id])
+    .forEach((item) => (item.seasonAttributes || []).forEach(([id, value]) =>
+      addAttribute(attributes, id, value)
+    ));
+  return attributes;
+}
+
+function arraySlotCount(arrayLevel, data) {
+  return data.arraySlotLevels.filter((level) => arrayLevel >= level).length;
+}
+
+// Without a scenario only the always-on stone skills apply, as at the start of a battle.
+function stoneSkillAttributeTotals({ arrayLevel = 0, stones = {}, equippedStones = [] }, data, scenario) {
+  const attributes = new Map();
+  const active = (scenario?.arrayActiveUptime || 0) / 100;
+  const uptimes = scenario
+    ? { always: 1, active, inactive: 1 - active, exFull: (scenario.exFullUptime || 0) / 100 }
+    : { always: 1 };
+  equippedStones.slice(0, arraySlotCount(arrayLevel, data)).forEach((id) => {
+    const stone = data.stones.find((entry) => entry.id === id);
+    (stone.effects || []).filter(([required]) => required <= (stones[id] || 0)).forEach(([, state, pairs]) =>
+      pairs.forEach(([stat, value]) => {
+        if (uptimes[state]) addAttribute(attributes, stat, value * uptimes[state]);
+      })
+    );
+  });
+  return attributes;
+}
+
+function animarchSkillCap(item, slot, star) {
+  return (item.skillStars[slot - 1] || []).filter((required) => required <= star).length;
+}
+
+// Casts start as soon as they are ready; animated skills cannot overlap each other.
+function animarchCasts(skills, start, end, speed) {
+  const haste = Math.max(0.2, 1 + speed / 10000);
+  const pending = skills.map((skill) => ({ skill, ready: start + skill.preCd / haste, times: [] }));
+  const cast = (entry, time) => {
+    const { cd, cdOnStart, cast: animation } = entry.skill;
+    entry.times.push(time);
+    entry.ready = cd === null ? Infinity : time + (cdOnStart ? 0 : animation) + cd / haste;
+  };
+  pending.filter(({ skill }) => !skill.cast && skill.cd > 0).forEach((entry) => {
+    while (entry.ready < end) cast(entry, entry.ready);
+  });
+  const animated = pending.filter(({ skill }) => skill.cast);
+  let busy = start;
+  while (animated.length) {
+    const time = Math.max(busy, Math.min(...animated.map(({ ready }) => ready)));
+    if (time >= end) break;
+    const next = animated.filter(({ ready }) => ready <= time)
+      .sort((a, b) => b.skill.priority - a.skill.priority || b.skill.slot - a.skill.slot)[0];
+    cast(next, time);
+    busy = time + next.skill.cast;
+  }
+  return pending;
+}
+
+// Animarchs are released in order as soon as energy is full; energy pauses while one is alive.
+function animarchTimeline(account, data, scenario, attributes, speed) {
+  const value = (id) => attributes.get(id) || 0;
+  const rate = data.energy.charge + value(75) / 10000;
+  let time = Math.max(0, data.energy.max - data.energy.initial - value(74) / 10000) / rate;
+  const entries = [];
+  for (const id of account.deployed || []) {
+    if (time >= scenario.duration) break;
+    const item = data.animarchs.find((entry) => entry.id === id);
+    const selection = account.animarchs[id];
+    const kit = item.kit[selection.star - 1];
+    const end = time + kit.lifetime + value(76) / 10000;
+    const casts = animarchCasts(kit.skills, time, Math.min(end, scenario.duration), speed)
+      .map(({ skill, times }) => ({
+        skill, times,
+        level: Math.max(1, Math.min(selection.skills?.[skill.slot - 1] || 1,
+          animarchSkillCap(item, skill.slot, selection.star)))
+      }));
+    entries.push({ item, start: time, casts });
+    time = end + data.energy.max / rate;
+  }
+  return entries;
+}
+
+// Average each buff or debuff over the encounter so it can be shared by every attacker.
+function animarchEffectTotals(entries, duration) {
+  const groups = new Map();
+  entries.forEach(({ casts }) => casts.forEach(({ skill, times }) => skill.effects.forEach((effect) => {
+    const key = `${effect.side}:${effect.group}:${effect.attribute}`;
+    if (!groups.has(key)) groups.set(key, { effect, intervals: [] });
+    times.forEach((time) =>
+      groups.get(key).intervals.push([time, Math.min(duration, time + effect.duration)])
+    );
+  })));
+  const totals = { allies: new Map(), enemies: new Map() };
+  groups.forEach(({ effect, intervals }) => {
+    let covered = 0;
+    let until = 0;
+    intervals.sort((a, b) => a[0] - b[0]).forEach(([start, end]) => {
+      covered += Math.max(0, end - Math.max(start, until));
+      until = Math.max(until, end);
+    });
+    addAttribute(totals[effect.side], effect.attribute, effect.value * covered / duration);
+  });
+  return totals;
+}
+
+// Animarchs copy the attributes of the hero with the highest ATK when the battle starts.
+function animarchSource(members, catalog, scenario, teamEffects, account) {
+  const startAccount = new Map(teamEffects.account);
+  stoneSkillAttributeTotals(account, catalog.accountData, scenario)
+    .forEach((value, id) => addAttribute(startAccount, id, -value));
+  stoneSkillAttributeTotals(account, catalog.accountData)
+    .forEach((value, id) => addAttribute(startAccount, id, value));
+  const startEffects = { ...teamEffects, account: startAccount, timed: undefined };
+  return members.map(({ hero, build }) => {
+    const simulation = { ...build.simulation, emblemKillStacks: 0 };
+    const attributes = combatAttributes(hero, { ...build, simulation }, catalog, startEffects,
+      { ...scenario, shieldUptime: 0 });
+    const context = damageCalculationContext(attributes, teamEffects.enemies, scenario);
+    return { hero, attributes, attack: damageAttack(hero, { ...build, simulation }, context) };
+  }).reduce((best, next) => next.attack > best.attack ? next : best);
+}
+
+function animarchDamage(entry, source, scenario, teamEffects, attributes, mechaBonus) {
+  let damage = 0;
+  entry.casts.forEach(({ skill, times, level }) => skill.hits.forEach((hit) => {
+    const simulation = {
+      // Each skill level above 1 adds 20% to the skill's damage.
+      coefficient: hit.scale / 100 * (1 + 0.2 * (level - 1)),
+      hitsPerSecond: 1, targetsPerHit: 1, extraAttack: 0, attackType: 'summon',
+      projectileElement: 'Xenoscape', projectileCritBonus: hit.crit, mechaBonus
+    };
+    const hitAttributes = new Map(attributes);
+    if (hit.finalDamage) addAttribute(hitAttributes, 157, hit.finalDamage);
+    // Animarchs have no class, so class ATK, crit, damage and resistance modifiers do not apply.
+    const estimate = estimateDamageFromAttributes({ element: source.hero.element }, { simulation }, scenario,
+      teamEffects, hitAttributes);
+    damage += estimate.hit * hit.count * Math.floor(times.length / hit.every);
+  }));
+  return damage;
+}
+
 function treasureBaseAttributeTotals(selections, catalog) {
   const attributes = new Map();
   selections.filter(Boolean).forEach(({ id, quality }) => {
@@ -323,6 +524,7 @@ function combatAttributes(hero, build, catalog, teamEffects, scenario = { mode: 
   runeAttributeTotals(build, catalog).forEach((value, id) => add(id, value));
   sigilAttributeTotals(build, catalog).forEach((value, id) => add(id, value));
   if (teamEffects.statue) teamEffects.statue.forEach((value, id) => add(id, value));
+  if (teamEffects.account) teamEffects.account.forEach((value, id) => add(id, value));
   if (teamEffects.timed && teamEffects.timed.has(hero.id)) {
     teamEffects.timed.get(hero.id).forEach((value, id) => add(id, value));
   }
@@ -365,7 +567,7 @@ function damageCalculationContext(attributes, enemies, scenario) {
 function damageAttack(hero, build, context) {
   const { value, percent, scaled, factor, multiplyAll } = context;
   const f = gameMath;
-  const classStats = combatClassStats[hero.role];
+  const classStats = combatClassStats[hero.role] || {};
   const attackPercent = f.add(scaled(2), f.max(0n, percent(classStats.attack)));
   return Math.max(0, f.floorInt(multiplyAll(
     f.fromNumber(Math.max(1, value(1) + build.simulation.extraAttack)),
@@ -378,7 +580,7 @@ function damageCriticalStats(hero, build, scenario, context) {
   const { value, percent, factor, enemyValue, targetPercent } = context;
   const f = gameMath;
   const one = f.scale;
-  const classStats = combatClassStats[hero.role];
+  const classStats = combatClassStats[hero.role] || {};
   const critRating = value(42);
   const targetCritRating = scenario.critResistance + enemyValue(43);
   const critAttribute = f.add(percent(18), percent(classStats.crit));
@@ -466,10 +668,11 @@ function estimateDamageFromAttributes(hero, build, scenario, teamEffects, attrib
     f.max(f.ratio(1, 10), f.sub(factor(percent(id)), targetPercent(key, enemy))));
   const weaponFactors = build.simulation.attackType === 'weapon'
     ? [factor(scaled(128)), factor(scaled(142))] : [factor(scaled(162))];
+  if (build.simulation.mechaBonus) weaponFactors.push(factor(f.ratio(build.simulation.mechaBonus, 10000)));
   const elementFactor = damageElementFactor(hero, build, context);
-  const classFactor = f.mul(f.mul(factor(percent(classStats.damage)),
+  const classFactor = classStats ? f.mul(f.mul(factor(percent(classStats.damage)),
     f.max(f.ratio(4, 10), f.sub(one, targetPercent('classResistance', classStats.resistance)))),
-  factor(scaled(classStats.levelDamage)));
+  factor(scaled(classStats.levelDamage))) : one;
   const targetBonus = scenario.targetKind === 'boss' ? f.mul(factor(scaled(101)), factor(scaled(148)))
     : scenario.targetKind === 'monster' ? f.mul(factor(scaled(102)), factor(scaled(149))) : one;
   const hitChance = damageHitChance(build, scenario, context);
@@ -499,18 +702,42 @@ function estimateCharacterDamage(hero, build, catalog, scenario, teamEffects) {
   return estimateDamageFromAttributes(hero, build, scenario, teamEffects, attributes);
 }
 
-function estimateTeamDamage(members, catalog, scenario, treasures = [], ownedSkins = {}, statue = null) {
+function estimateTeamDamage(members, catalog, scenario, treasures = [], ownedSkins = {}, statue = null,
+  account = null) {
   const teamEffects = combatTeamEffects(members, catalog, scenario, ownedSkins);
   teamEffects.timed = timedTeamAttributes(members, catalog);
   if (statue) teamEffects.statue = statueAttributeTotals(statue, catalog);
+  if (account) {
+    const data = catalog.accountData;
+    teamEffects.account = accountAttributeTotals(account, data);
+    [seasonAttributeTotals(account.collections || {}, scenario.season, data),
+      stoneSkillAttributeTotals(account, data, scenario)].forEach((totals) =>
+      totals.forEach((value, id) => addAttribute(teamEffects.account, id, value))
+    );
+  }
   if (members.length && treasures.some(Boolean)) {
     const baseAttributes = treasureBaseAttributeTotals(treasures, catalog);
     teamEffects.treasures = new Map(members.map(({ hero }) =>
       [hero.id, treasureAttributesForHero(treasures, catalog, hero, baseAttributes)]
     ));
   }
-  const results = members.map(({ hero, build }) => {
+  let source = null;
+  let timeline = [];
+  if (members.length && account?.deployed?.length) {
+    source = animarchSource(members, catalog, scenario, teamEffects, account);
+    timeline = animarchTimeline(account, catalog.accountData, scenario, teamEffects.account,
+      source.attributes.get(11) || 0);
+    const effects = animarchEffectTotals(timeline, scenario.duration);
+    ['allies', 'enemies'].forEach((side) => {
+      const totals = new Map(teamEffects[side]);
+      effects[side].forEach((value, id) => addAttribute(totals, id, value));
+      teamEffects[side] = totals;
+    });
+    effects.allies.forEach((value, id) => addAttribute(source.attributes, id, value));
+  }
+  const estimateMember = ({ hero, build }, statBonus) => {
     const attributes = combatAttributes(hero, build, catalog, teamEffects, scenario);
+    if (statBonus) addAttribute(attributes, ...statBonus);
     const base = estimateDamageFromAttributes(hero, build, scenario, teamEffects, attributes);
     const interval = build.simulation.exCastInterval || 0;
     const skills = new Map();
@@ -541,11 +768,39 @@ function estimateTeamDamage(members, catalog, scenario, treasures = [], ownedSki
       hitTime += estimate.hit * (end - start);
     }
     return { hero, ...base, dps: dpsTime / scenario.duration, hit: hitTime / scenario.duration };
-  });
-  const dps = results.reduce((sum, member) => sum + member.dps, 0);
+  };
+  const results = members.map((member) => estimateMember(member));
+  let animarchs = [];
+  if (timeline.length) {
+    // Deployed hero stars (and other sources) raise attribute 77, the Animarch damage bonus.
+    const stars = members.reduce((sum, { build }) => sum + build.characterLevelIndex + 1, 0);
+    const starBonus = catalog.accountData.heroStarBonus
+      .find(([min, max]) => stars >= min && stars <= max)?.[2] || 0;
+    const mechaBonus = starBonus + (source.attributes.get(77) || 0);
+    animarchs = timeline.map((entry) => ({
+      id: entry.item.id,
+      name: entry.item.name,
+      start: entry.start,
+      source: source.hero,
+      dps: animarchDamage(entry, source, scenario, teamEffects, source.attributes, mechaBonus) / scenario.duration
+    }));
+  }
+  const dps = [...results, ...animarchs].reduce((sum, member) => sum + member.dps, 0);
   const targetCount = scenario.mode === 'single' ? 1 : scenario.targets;
+  const top = results.reduce((best, result) => result.dps > (best ? best.dps : 0) ? result : best, null);
+  let topDealer = null;
+  if (top) {
+    const member = members.find(({ hero }) => hero === top.hero);
+    const priorities = statPriorityProbes
+      .map(([id, amount]) => ({ id, amount, gain: estimateMember(member, [id, amount]).dps / top.dps - 1 }))
+      .filter(({ gain }) => gain > 0)
+      .sort((a, b) => b.gain - a.gain);
+    topDealer = { hero: top.hero, priorities };
+  }
   return {
     results,
+    animarchs,
+    topDealer,
     dps,
     potentialDamage: dps * scenario.duration,
     timeToDefeat: dps > 0 ? scenario.health * targetCount / dps : null

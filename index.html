@@ -175,6 +175,20 @@
             <label>Shielded target hit uptime (%)
               <input id="simulationShieldUptime" type="number" min="0" max="100" step="0.1" value="0" />
             </label>
+            <label>Season collection skills
+              <select id="simulationSeason">
+                <option value="0">Off (not a season battle)</option>
+                <option value="2000000">Season 1</option>
+                <option value="2000010">Season 2</option>
+                <option value="2000020">Season 3</option>
+              </select>
+            </label>
+            <label>Array active uptime (%)
+              <input id="simulationArrayActiveUptime" type="number" min="0" max="100" step="0.1" value="0" />
+            </label>
+            <label>Sync Prism buff uptime (%)
+              <input id="simulationExFullUptime" type="number" min="0" max="100" step="0.1" value="0" />
+            </label>
           </div>
           <details>
             <summary>Advanced target attributes</summary>
@@ -368,6 +382,48 @@
         </section>
 
         <section class="panel-section">
+          <h2>Animarchs</h2>
+          <p class="catalog-details">Every owned Animarch grants its stats to the whole team, plus Gallery bonuses. Deploy up to three, in release order, to add their skills and damage to the estimate.</p>
+          <div id="animarchGrid" class="treasure-grid"></div>
+          <p id="animarchPoints" class="catalog-details"></p>
+          <h3 class="team-links-heading">Shared Animarch stats</h3>
+          <ul id="animarchStatsSummary" class="progression-list"></ul>
+        </section>
+
+        <section class="panel-section">
+          <h2>Array</h2>
+          <p class="catalog-details">Enter the Array level and every unlocked Mana Stone level (0 = locked). Equip up to four stones (slots unlock at Array levels 1, 10, 20 and 35) to apply their damage skills. Damage sharing, shields and Array energy are not simulated.</p>
+          <label>Array level
+            <input id="arrayLevel" type="number" min="0" step="1" value="0" />
+          </label>
+          <div id="stoneGrid" class="treasure-grid"></div>
+          <h3 class="team-links-heading">Shared Array stats</h3>
+          <ul id="arrayStatsSummary" class="progression-list"></ul>
+        </section>
+
+        <section class="panel-section">
+          <h2>Collections</h2>
+          <p class="catalog-details">Owned collections grant star and level stats to the whole team. Set bonuses activate automatically. Enter how many times each passive has triggered. Season collection skills apply when you pick their season in the damage scenario.</p>
+          <label>Search
+            <input id="collectionSearch" type="search" />
+          </label>
+          <label>Show
+            <select id="collectionFilter" class="catalog-select">
+              <option value="all">All collections</option>
+              <option value="owned">Owned only</option>
+              <option value="3">Excellent</option>
+              <option value="5">Epic</option>
+              <option value="7">Legendary</option>
+              <option value="9">Mythic</option>
+            </select>
+          </label>
+          <div id="collectionGrid" class="treasure-grid collection-grid"></div>
+          <ul id="collectionSets" class="progression-list"></ul>
+          <h3 class="team-links-heading">Shared Collection stats</h3>
+          <ul id="collectionStatsSummary" class="progression-list"></ul>
+        </section>
+
+        <section class="panel-section">
           <h2>Notes</h2>
           <div id="notesPanel" class="notes-box"></div>
         </section>
@@ -382,10 +438,12 @@
     <script src="treasure-data.js"></script>
     <script src="skin-data.js"></script>
     <script src="sigil-statue-data.js?v=2"></script>
+    <script src="account-data.js?v=3"></script>
     <script src="progression.js?v=2"></script>
     <script src="game-math.js"></script>
-    <script src="damage-simulation.js?v=12"></script>
-    <script src="loadouts.js?v=9"></script>
-    <script src="app.js?v=18"></script>
+    <script src="damage-simulation.js?v=16"></script>
+    <script src="loadouts.js?v=11"></script>
+    <script src="account-ui.js?v=2"></script>
+    <script src="app.js?v=21"></script>
   </body>
 </html>

@@ -1,12 +1,43 @@
-function createTeamLoadout(team, builds, activeSlot, treasures = Array(12).fill(null), ownedSkins = {}, statue = null) {
+function createTeamLoadout(team, builds, activeSlot, treasures = Array(12).fill(null), ownedSkins = {}, statue = null,
+  account = null) {
   return JSON.parse(JSON.stringify({
     version: 1,
     slots: team.map((id) => id === null ? null : builds.get(id)),
     activeSlot,
     treasures,
     ownedSkins,
-    statue
+    statue,
+    account
   }));
+}
+
+function emptyAccount() {
+  return { collections: {}, animarchs: {}, arrayLevel: 0, stones: {}, deployed: [], equippedStones: [] };
+}
+
+function isValidAccount(account, data) {
+  const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+  const every = (owned, items, valid) => owned && typeof owned === 'object' && !Array.isArray(owned) &&
+    Object.entries(owned).every(([id, selection]) => {
+      const item = items.find((entry) => String(entry.id) === id);
+      return item && valid(selection, item);
+    });
+  const picked = (ids, owned, max) => ids === undefined || (Array.isArray(ids) && ids.length <= max &&
+    new Set(ids).size === ids.length && ids.every((id) => Number.isInteger(id) && Object.hasOwn(owned, id)));
+  return Boolean(account && data && integer(account.arrayLevel, 0, data.arrayLevels.length) &&
+    every(account.collections, data.collections, (selection, item) => selection &&
+      integer(selection.star, 0, item.stars.length - 1) &&
+      integer(selection.level, 0, item.levels.length - 1) &&
+      integer(selection.stacks, 0, item.levels[selection.level][2])) &&
+    every(account.animarchs, data.animarchs, (selection, item) => selection &&
+      integer(selection.star, 1, item.stars.length) &&
+      integer(selection.level, 1, item.stars[selection.star - 1][1]) &&
+      (selection.skills === undefined || (Array.isArray(selection.skills) &&
+        selection.skills.length <= item.skillStars.length &&
+        selection.skills.every((level, index) => level === null ||
+          integer(level, 1, item.skillStars[index].length))))) &&
+    every(account.stones, data.stones, (level, item) => integer(level, 1, item.levels.length)) &&
+    picked(account.deployed, account.animarchs, 3) && picked(account.equippedStones, account.stones, 4));
 }
 
 function isValidTeamLoadout(loadout, catalog) {
@@ -43,6 +74,8 @@ function isValidTeamLoadout(loadout, catalog) {
           return option && integer(entry.value, 0, option.maximum);
         })) return false;
   }
+  if (loadout.account !== undefined && loadout.account !== null &&
+      !isValidAccount(loadout.account, catalog.accountData)) return false;
   const seen = new Set();
   return loadout.slots.every((build) => {
     if (build === null) return true;
